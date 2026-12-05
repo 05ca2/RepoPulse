@@ -1,6 +1,12 @@
 # RepoPulse 仓库实时监听与多智能体自动化平台
 
+> 开源仓库：https://github.com/05ca2/RepoPulse
+
 本地运行的仓库实时监听 + 事件驱动自动化 + 多模型智能体系统。用户把未整理内容丢进 `inbox/`，平台自动感知、分派给对应角色的 agent、生成可读文件，并实时推送到桌面面板和邮箱。
+
+## Logo 与主题
+
+左上角的文字标识 `RepoPulse` 使用渐变文字：浅色主题下 **Repo 蓝→白、Pulse 白→粉（整体蓝-白-粉）**；切换到深色主题后渐变方向翻转，变为 **粉-白-蓝**。顶部设置按钮可切换浅色 / 深色 / 跟随系统，设置自动保存在本地。独立 Logo 文件见 `assets/logo.svg`（浅色）与 `assets/logo-dark.svg`（深色）。
 
 ## 形态
 
@@ -48,6 +54,16 @@ npm run tauri      # Tauri 原生窗口（需先补 MSVC Build Tools）
 ## 配置
 
 复制 `.env.example` 为 `.env` 后填入真实凭证，**不要提交 `.env`**。详见 `.env.example` 注释与 `config/*.yaml`。
+
+## 同步到 GitHub（开源）
+
+本项目开源在 https://github.com/05ca2/RepoPulse 。改动后一键同步：
+
+```bash
+bash scripts/sync.sh "提交说明"
+```
+
+脚本会自动 add、commit、push 到 origin/master。
 
 ## 当前进度
 
