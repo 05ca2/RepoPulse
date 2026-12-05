@@ -35,11 +35,11 @@ data/            事件日志、状态、死信、确认队列、整理输出
 ## 启动
 
 ### 方式一：桌面应用（推荐）
-- **直接双击 `desktop/RepoPulse.exe`** —— 真正的 Windows 可执行文件（7-Zip 自解压启动器，211KB），自动拉起服务 + 打开独立应用窗口
+- **直接双击 `desktop/RepoPulse.exe`** —— 原生 Windows 可执行文件（C# 编译，7.5KB），自动拉起服务 + 打开独立应用窗口
 - 或双击 `desktop/安装到桌面.vbs` 建桌面快捷方式（只需一次），以后双击图标启动
 - 停止服务：双击 `desktop/停止服务.vbs`
 
-> exe 内含项目绝对路径；移动项目后运行 `node desktop/build-exe.js` 重新生成。打包依赖 7-Zip（本机已装于 `C:\Program Files\7-Zip`）。
+> exe 内含项目绝对路径；移动项目后运行 `node desktop/build-exe.js` 重新生成（用 .NET Framework 自带 C# 编译器，无需额外安装）。
 
 ### 连接器
 顶部工具栏的「链接」图标打开连接器面板，可查看 GitHub / Notion / Obsidian / 邮件 / ima 的连接状态：

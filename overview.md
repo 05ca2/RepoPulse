@@ -76,11 +76,11 @@ npm run tauri   # Tauri 原生窗口（需先补 MSVC 工具链）
 ### 细黑边框
 - Logo 图标（assets/logo.svg / logo-dark.svg）与 UI 品牌图标加 1px 黑描边；UI 面板/卡片边框改为细黑描边（深色主题下用浅灰保证可见）。
 
-### 真正的 .exe
-- `desktop/RepoPulse.exe`（211KB，PE 格式 MZ 头）—— 用 7-Zip 自解压模块打包，解压后运行带绝对路径的启动器，回调项目主启动逻辑（端口检测 + Edge App 独立窗口）。
-- 生成脚本 `desktop/build-exe.js`（改路径后重跑即可；打包依赖 7-Zip）。
-- 注：iexpress 在本沙箱不可用（SED 格式 + 权限），改用 7z sfx 方案。
-- 实测：exe 可运行、内容正确；沙箱内 wscript 子进程受限导致 Edge 窗口未弹出，用户真实双击不受影响。
+### 真正的 .exe（已修复「打不开」问题）
+- **最终方案**：`desktop/RepoPulse.exe` 是用 .NET Framework 自带 C# 编译器（`csc.exe`）把 `desktop/Launcher.cs` 编译成的**原生 Win32 exe**（7.5KB，PE/MZ 头）。运行时直接：检测端口 → 拉起 node 核心与网关 → ShellExecute 打开 Edge App 独立窗口。无自解压、无 wscript 中转。
+- **问题回顾**：早期 7-Zip 自解压版（211KB）在本机双击后退出码 255、解压不出脚本，导致打不开。已彻底替换为原生编译版。
+- 生成脚本 `desktop/build-exe.js`（移动项目后重跑即可更新内嵌绝对路径；无需额外安装，用系统自带编译器）。
+- 实测：停掉全部服务与 Edge 后双击 exe，核心(3000)、网关(8787) 自动恢复，Edge 应用窗口弹出（10 个进程）——完全正常。
 
 ### 连接器界面 + Obsidian
 - 顶部「链接」按钮打开连接器抽屉，展示 GitHub / Notion / Obsidian / 邮件 / ima 卡片，含状态灯、详情、配置说明、GitHub 一键连接提示。
