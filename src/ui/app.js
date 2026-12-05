@@ -189,19 +189,254 @@ function renderConnectors(list) {
   }
 }
 
-function appendEvent(evt) {
+// ===== 事件流渲染：同一 id 更新状态而非新增行 =====
+const STATUS_TEXT = { pending: "待处理", done: "已整理", failed: "失败", running: "进行中" };
+
+function statusClass(status) {
+  return "status s-" + (status || "pending");
+}
+
+function renderEvent(evt) {
+  if (!evt || !evt.id) return;
   const empty = listEl.querySelector(".muted");
   if (empty) empty.remove();
-  const row = document.createElement("div");
-  row.className = "event-row";
-  row.dataset.source = evt.source || "";
-  row.innerHTML = "<span class='ts'></span><span class='type'></span><span class='path'></span><span class='status'></span>";
-  row.querySelector(".ts").textContent = new Date(evt.ts || Date.now()).toLocaleTimeString("zh-CN", { hour12: false });
-  row.querySelector(".type").textContent = evt.type || "unknown";
-  row.querySelector(".path").textContent = evt.path || "-";
-  row.querySelector(".status").textContent = evt.status || "pending";
-  row.querySelector(".status").className = "status s-" + (evt.status || "pending");
-  listEl.prepend(row);
+
+  let row = listEl.querySelector(`.event-row[data-id="${evt.id}"]`);
+  const isNew = !row;
+  if (isNew) {
+    row = document.createElement("div");
+    row.className = "event-row";
+    row.dataset.id = evt.id;
+    row.dataset.source = evt.source || "";
+    row.innerHTML =
+      "<span class='ts'></span><span class='type'></span><span class='path'></span>" +
+      "<span class='actions'><span class='status'></span><button class='btn-mini' data-organize hidden>整理</button></span>";
+    row.querySelector(".ts").textContent = new Date(evt.ts || Date.now()).toLocaleTimeString("zh-CN", { hour12: false });
+    row.querySelector(".type").textContent = evt.type || "unknown";
+    const pathEl = row.querySelector(".path");
+    pathEl.textContent = evt.path || "-";
+    pathEl.title = evt.payload?.output ? `产出：${evt.payload.output}` : evt.path || "";
+  }
+
+  const status = evt.status || "pending";
+  const statusElInRow = row.querySelector(".status");
+  statusElInRow.textContent = STATUS_TEXT[status] || status;
+  statusElInRow.className = statusClass(status);
+
+  // 待处理事件给一个「整理」按钮（自动规则未命中时的人工兜底）
+  const btn = row.querySelector("[data-organize]");
+  if (btn) {
+    btn.hidden = status !== "pending" && status !== "failed";
+    btn.dataset.id = evt.id;
+  }
+
+  if (isNew) {
+    listEl.prepend(row);
+    // 新事件到来自动套用当前筛选条件
+    if (typeof applySourceFilter === "function") applySourceFilter();
+  }
+}
+
+// 事件行内「整理」按钮：事件委托，避免每行单独绑定
+listEl.addEventListener("click", async (event) => {
+  const btn = event.target.closest("[data-organize]");
+  if (!btn) return;
+  const id = btn.dataset.id;
+  btn.disabled = true;
+  btn.textContent = "整理中";
+  try {
+    const res = await fetch(`/api/events/${encodeURIComponent(id)}/organize`, { method: "POST" });
+    const data = await res.json();
+    if (!data.ok) {
+      btn.textContent = "失败";
+      btn.title = data.reason || data.error || "整理失败";
+    }
+  } catch {
+    btn.textContent = "失败";
+  } finally {
+    btn.disabled = false;
+    refreshStats();
+    refreshQueue();
+  }
+});
+
+// ===== 顶部统计 =====
+const statEls = {
+  events: document.getElementById("stat-events"),
+  organized: document.getElementById("stat-organized"),
+  notifyOk: document.getElementById("stat-notify-ok"),
+  failed: document.getElementById("stat-failed")
+};
+
+function applyStats(stats) {
+  if (!stats) return;
+  statEls.events.textContent = String(stats.total ?? 0);
+  statEls.organized.textContent = String(stats.organized ?? 0);
+  statEls.notifyOk.textContent = String(stats.notifySuccess ?? 0);
+  statEls.failed.textContent = String((stats.failed ?? 0) + (stats.notifyFailed ?? 0));
+}
+
+async function refreshStats() {
+  try {
+    const res = await fetch("/api/stats");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.ok) applyStats(data.stats);
+  } catch {
+    // 网络抖动时保留上次数值
+  }
+}
+
+// ===== 规则开关 =====
+const ruleToggles = document.getElementById("rule-toggles");
+
+async function loadRules() {
+  try {
+    const res = await fetch("/api/rules");
+    if (!res.ok) {
+      ruleToggles.innerHTML = "<p class='muted'>规则读取失败（需登录）</p>";
+      return;
+    }
+    const data = await res.json();
+    if (!data.ok || !data.rules?.length) {
+      ruleToggles.innerHTML = "<p class='muted'>未配置规则</p>";
+      return;
+    }
+
+    ruleToggles.innerHTML = "";
+    for (const rule of data.rules) {
+      const item = document.createElement("label");
+      item.className = "rule-item";
+      item.title = rule.description || rule.id;
+      item.innerHTML =
+        "<span class='rule-name'></span>" +
+        "<input type='checkbox' class='rule-check' " + (rule.enabled ? "checked" : "") + ">";
+      item.querySelector(".rule-name").textContent = rule.id;
+      item.querySelector(".rule-check").dataset.ruleId = rule.id;
+      ruleToggles.appendChild(item);
+    }
+  } catch (err) {
+    ruleToggles.innerHTML = "<p class='muted'>规则加载异常：" + escapeHtml(err.message) + "</p>";
+  }
+}
+
+ruleToggles.addEventListener("change", async (event) => {
+  const cb = event.target.closest(".rule-check");
+  if (!cb) return;
+  const id = cb.dataset.ruleId;
+  const enabled = cb.checked;
+  cb.disabled = true;
+  try {
+    const res = await fetch(`/api/rules/${encodeURIComponent(id)}/toggle`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled })
+    });
+    const data = await res.json();
+    if (!data.ok) cb.checked = !enabled; // 失败回滚
+  } catch {
+    cb.checked = !enabled;
+  } finally {
+    cb.disabled = false;
+  }
+});
+
+// ===== 连接健康 =====
+const healthEl = document.getElementById("connector-health");
+
+async function loadHealth() {
+  healthEl.innerHTML = "<p class='muted'>检测中...</p>";
+  try {
+    const res = await fetch("/api/health/status");
+    if (!res.ok) {
+      healthEl.innerHTML = "<p class='muted'>检测失败（需登录）</p>";
+      return;
+    }
+    const data = await res.json();
+    healthEl.innerHTML = "";
+    for (const check of data.checks || []) {
+      const item = document.createElement("div");
+      item.className = "health-item";
+      item.innerHTML =
+        "<span class='health-dot " + (check.ok ? "ok" : "bad") + "'></span>" +
+        "<span class='health-name'></span>" +
+        "<span class='health-detail'></span>";
+      item.querySelector(".health-name").textContent = check.name;
+      item.querySelector(".health-detail").textContent = check.detail || "";
+      healthEl.appendChild(item);
+    }
+    const footer = document.createElement("p");
+    footer.className = "muted small";
+    footer.textContent = "检测于 " + new Date(data.checkedAt).toLocaleTimeString("zh-CN", { hour12: false });
+    healthEl.appendChild(footer);
+  } catch (err) {
+    healthEl.innerHTML = "<p class='muted'>检测异常：" + escapeHtml(err.message) + "</p>";
+  }
+}
+
+// ===== 确认队列 =====
+const queueEl = document.getElementById("confirm-queue");
+
+async function refreshQueue() {
+  try {
+    const res = await fetch("/api/queue/pending");
+    if (!res.ok) return;
+    const data = await res.json();
+    const items = data.items || [];
+    if (!items.length) {
+      queueEl.innerHTML = "<p class='muted'>无待确认操作</p>";
+      return;
+    }
+    queueEl.innerHTML = "";
+    for (const evt of items.slice(0, 8)) {
+      const row = document.createElement("div");
+      row.className = "queue-item";
+      row.innerHTML =
+        "<span class='queue-path'></span>" +
+        "<span class='queue-reason'></span>" +
+        "<button class='btn-mini' data-organize data-id='" + escapeHtml(evt.id) + "'>整理</button>";
+      row.querySelector(".queue-path").textContent = evt.path || evt.id;
+      row.querySelector(".queue-reason").textContent =
+        evt.payload?.error || (evt.status === "failed" ? "整理失败" : "待处理");
+      queueEl.appendChild(row);
+    }
+  } catch {
+    // 保留上次内容
+  }
+}
+
+queueEl.addEventListener("click", async (event) => {
+  const btn = event.target.closest("[data-organize]");
+  if (!btn) return;
+  btn.disabled = true;
+  btn.textContent = "整理中";
+  try {
+    await fetch(`/api/events/${encodeURIComponent(btn.dataset.id)}/organize`, { method: "POST" });
+  } catch {
+    // 忽略
+  } finally {
+    refreshQueue();
+    refreshStats();
+    loadHealth();
+  }
+});
+
+// ===== 首屏加载历史事件 =====
+async function loadRecentEvents() {
+  try {
+    const res = await fetch("/api/events/recent?limit=100");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.ok) return;
+    // 按时间从旧到新插入，最终最新在上（prepend 语义）
+    const events = (data.events || []).slice().reverse();
+    for (const evt of events) renderEvent(evt);
+    if (!events.length) {
+      listEl.innerHTML = "<p class='muted'>尚无事件。把文件丢进 inbox/ 目录即可触发。</p>";
+    }
+  } catch {
+    // 忽略
+  }
 }
 
 function connect() {
@@ -214,7 +449,16 @@ function connect() {
   ws.onmessage = (msg) => {
     try {
       const payload = JSON.parse(msg.data);
-      if (payload.type === "event") appendEvent(payload.event);
+      if (payload.type === "hello") return;
+      if (payload.type === "event") {
+        renderEvent(payload.event);
+        refreshStats();
+        refreshQueue();
+      } else if (payload.type === "event.update") {
+        renderEvent(payload.event);
+        refreshStats();
+        refreshQueue();
+      }
     } catch {
       // 非 JSON 消息忽略
     }
@@ -227,14 +471,53 @@ function connect() {
   ws.onerror = () => ws.close();
 }
 
-searchEl.addEventListener("input", () => {
+searchEl.addEventListener("input", () => applySourceFilter());
+
+// ===== 事件源筛选：按 source 勾选过滤 =====
+const sourceFilters = document.getElementById("source-filters");
+
+function activeSources() {
+  const checked = [];
+  for (const cb of sourceFilters.querySelectorAll("input[type=checkbox]")) {
+    if (cb.checked) checked.push(cb.value);
+  }
+  return checked;
+}
+
+function applySourceFilter() {
+  const allowed = activeSources();
   const keyword = searchEl.value.trim().toLowerCase();
   for (const row of listEl.querySelectorAll(".event-row")) {
-    row.style.display = row.textContent.toLowerCase().includes(keyword) ? "" : "none";
+    const source = row.dataset.source || "";
+    // 未在筛选列表中的来源（后续新增）默认显示，避免被永久隐藏
+    const known = ["fs", "git", "github", "notion", "schedule"];
+    const sourceOk = !known.includes(source) || allowed.includes(source);
+    const keywordOk = !keyword || row.textContent.toLowerCase().includes(keyword);
+    row.style.display = sourceOk && keywordOk ? "" : "none";
   }
-});
+}
 
+sourceFilters.addEventListener("change", applySourceFilter);
+
+// 首屏一次性加载
+loadRecentEvents();
+refreshStats();
+loadRules();
+loadHealth();
+refreshQueue();
+
+// 实时连接
 connect();
+
+// 定期刷新（健康 30s、统计 15s），页面隐藏时暂停以省资源
+setInterval(() => {
+  if (document.hidden) return;
+  loadHealth();
+}, 30000);
+setInterval(() => {
+  if (document.hidden) return;
+  refreshStats();
+}, 15000);
 
 if (openConnectorsByUrl) loadConnectors();
 

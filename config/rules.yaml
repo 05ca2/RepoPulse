@@ -11,7 +11,7 @@ rules:
     enabled: true
     priority: 5
     mutexKey: organized-write
-    description: inbox 新文件且乱码评分 > 0.6 时整理成结构化 md 并通知
+    description: inbox 新增文本文件（乱码评分 ≤ 0.6）时整理成带 frontmatter 的结构化 md
     trigger:
       source: fs
       type: file.created
@@ -21,7 +21,7 @@ rules:
         op: in
         value: [".txt", ".tmp", ".md", ".log"]
       - field: payload.garbledScore
-        op: gt
+        op: lte
         value: 0.6
     action:
       agent: organizer

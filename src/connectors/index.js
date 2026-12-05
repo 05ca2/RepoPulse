@@ -148,3 +148,21 @@ export function listConnectors(ROOT, env = process.env) {
     };
   });
 }
+
+// 带 TTL 的缓存：gh CLI 冷启动 + 网络往返约需 1~4 秒，
+// 健康检测与面板刷新不能每次都等，缓存 30 秒可接受（连接器状态不是强实时）。
+const CONNECTOR_TTL_MS = 30000;
+let connectorCache = { at: 0, value: null };
+
+export function listConnectorsCached(ROOT, env = process.env, ttlMs = CONNECTOR_TTL_MS) {
+  const now = Date.now();
+  if (connectorCache.value && now - connectorCache.at < ttlMs) return connectorCache.value;
+  const fresh = listConnectors(ROOT, env);
+  connectorCache = { at: now, value: fresh };
+  return fresh;
+}
+
+// 连接/断开等状态变更后主动失效缓存
+export function invalidateConnectorCache() {
+  connectorCache = { at: 0, value: null };
+}

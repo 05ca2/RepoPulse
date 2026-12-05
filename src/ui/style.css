@@ -143,6 +143,69 @@ body {
 .muted { color: var(--muted); }
 .small { font-size: 12px; }
 
+/* ===== Phase 1：规则开关、健康检测、确认队列 ===== */
+.event-row { grid-template-columns: 80px 150px 1fr 130px; align-items: center; }
+.event-row .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+
+.btn-mini {
+  font: inherit; font-size: 11px; line-height: 1;
+  padding: 4px 8px; cursor: pointer;
+  color: var(--text); background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: 4px;
+}
+.btn-mini:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+.btn-mini:disabled { opacity: 0.6; cursor: default; }
+
+.rule-item {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--border);
+  font-size: 13px; cursor: pointer;
+}
+.rule-item:last-child { border-bottom: none; }
+.rule-item .rule-name {
+  color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rule-check {
+  appearance: none; -webkit-appearance: none;
+  flex: 0 0 auto; width: 34px; height: 18px; border-radius: 9px;
+  background: color-mix(in srgb, var(--muted) 35%, transparent);
+  border: 1px solid var(--border); position: relative; cursor: pointer;
+  transition: background 0.15s ease;
+}
+.rule-check::after {
+  content: ""; position: absolute; top: 2px; left: 2px;
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--surface); border: 1px solid var(--border);
+  transition: transform 0.15s ease;
+}
+.rule-check:checked { background: color-mix(in srgb, var(--ok) 55%, transparent); border-color: var(--ok); }
+.rule-check:checked::after { transform: translateX(16px); }
+.rule-check:disabled { opacity: 0.6; cursor: default; }
+
+.health-item {
+  display: grid; grid-template-columns: 10px 90px 1fr;
+  align-items: start; gap: 8px;
+  padding: 6px 2px; font-size: 12px; border-bottom: 1px solid var(--border);
+}
+.health-item:last-of-type { border-bottom: none; }
+.health-dot {
+  width: 8px; height: 8px; border-radius: 50%; margin-top: 4px;
+  background: var(--muted);
+}
+.health-dot.ok { background: var(--ok); }
+.health-dot.bad { background: var(--err); }
+.health-name { color: var(--text); }
+.health-detail { color: var(--muted); word-break: break-word; }
+
+.queue-item {
+  display: grid; grid-template-columns: 1fr auto auto;
+  align-items: center; gap: 10px;
+  padding: 7px 2px; font-size: 12px; border-bottom: 1px solid var(--border);
+}
+.queue-item:last-child { border-bottom: none; }
+.queue-path { color: var(--accent); word-break: break-all; }
+.queue-reason { color: var(--warn); }
+
 /* 设置抽屉 */
 .settings-overlay {
   position: fixed; inset: 0; z-index: 50;

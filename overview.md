@@ -107,6 +107,33 @@ npm run tauri   # Tauri 原生窗口（需先补 MSVC 工具链）
 - 端到端实测通过：注册 → 提交反馈 → 管理员查看 → 冻结 → 冻结用户登录 → 冻结用户提交反馈 → 管理员看到标记。
 - 隐私数据（users/sessions/feedback.json）已加入 .gitignore，不进开源仓库。
 
+## 本轮新增：Phase 1 事件层（面板不再有「加载中」）
+
+**问题定位**：截图里「规则开关 加载中…」「实时事件流 等待事件…」「连接健康 检测中…」不是卡住，而是这些文案是 Phase 0 硬编码的静态占位，背后从来没有实现代码。后端服务和 WebSocket 一直是正常的。
+
+**本轮补齐**：
+
+| 模块 | 文件 | 说明 |
+| --- | --- | --- |
+| 事件总线 | `src/core/eventBus.js` | 内存环形缓冲（500 条）+ JSONL 落盘 + today 统计 + 订阅分发；同 id 补丁行 last-wins 去重 |
+| 文件监听 | `src/core/watcher.js` | chokidar 监听 `inbox/`，`awaitWriteFinish` 800ms 防半截文件；乱码评分（严格 UTF-8 解码 + 控制字符占比） |
+| 规则引擎 | `src/core/rules.js` | 解析 `config/rules.yaml`，启停状态存 `data/rule-state.json`（不污染开源配置） |
+| 确定性整理 | `src/core/organizer.js` | 文本 → 带 frontmatter 的 md，输出到 `data/organized/日期/`；只读原文件，绝不删除/移动 |
+| 健康检测 | `src/core/health.js` | 现场探测核心、网关、落盘通道、连接器在线数 |
+| 前端填充 | `src/ui/app.js` + `style.css` | 统计数字、规则开关、事件流、确认队列、连接健康全部接真实 API |
+
+**关键 bug 修复**：
+1. 自动整理从不执行 —— `eventBus.append` 传的是事件对象本身，订阅者却判断 `payload.type === "event"`，导致每条事件被跳过。已修正为只跳过 `event.update` 补丁消息。
+2. 健康接口 4.3 秒慢 —— 每次探测都调 `gh` CLI（冷启动 1~4 秒）。加 30 秒 TTL 缓存 + 启动预热，降到 **0.026 秒**。
+3. 规则 `tidy-inbox` 条件写反（`garbledScore > 0.6` 才整理，正常文件反被跳过），已改为 `≤ 0.6` 并修正描述。
+4. JSONL 追加补丁导致重启后事件重复、统计取到旧状态，改为按 id last-wins 归并。
+
+**实测记录**：
+- 投 `inbox/second-test.txt` → 3 秒内事件出现 → 自动整理为 `data/organized/2026-12-05/second-test.md`（frontmatter 正确，标题从 H1 提取）→ 面板统计从 0 变 1/1/1
+- 规则开关：关闭 `tidy-inbox` 后投文件 → 事件停留 `pending`；重新开启 → 新文件直接变 `done`
+- WebSocket：连上后投文件，依次收到 `event: pending` 与 `event.update: done` 两帧
+- 截图验证：浅色/深色两套主题下，统计、9 条规则开关、事件流、确认队列、4 项健康检测全部渲染正确
+
 ## 下一步
 
-按方案进入 **Phase 1 事件层**：fsWatcher 监听 inbox/、eventBus 落盘 events.jsonl、WebSocket 广播、面板事件流。是否继续？
+Phase 2：接入真实模型做「改写/摘要/分类」（替换当前确定性整理器），以及 git/github/notion 三个事件源 watcher。是否继续？

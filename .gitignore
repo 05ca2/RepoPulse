@@ -19,6 +19,8 @@ data/users.json
 data/sessions.json
 data/feedback.json
 data/*.png
+data/.shot-profile/
+data/rule-state.json
 *.log
 desktop/*.lnk
 desktop/_build/

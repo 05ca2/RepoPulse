@@ -1,6 +1,6 @@
 {
   "name": "repopulse",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "RepoPulse - 本地仓库实时监听与多智能体自动化平台（Tauri 桌面应用 + 独立网关）",
