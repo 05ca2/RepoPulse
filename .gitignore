@@ -18,3 +18,4 @@ data/edge-profile/
 data/*.png
 *.log
 desktop/*.lnk
+desktop/_build/

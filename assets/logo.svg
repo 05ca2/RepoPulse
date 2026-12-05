@@ -16,7 +16,7 @@
   </defs>
 
   <!-- 图标：渐变圆角方块 + 脉冲波形（同时暗示仓库提交的节点） -->
-  <rect x="0" y="8" width="48" height="48" rx="13" fill="url(#iconGrad)"/>
+  <rect x="0.5" y="8.5" width="47" height="47" rx="12.5" fill="url(#iconGrad)" stroke="#111827" stroke-width="1"/>
   <path d="M9 32 h7 l4.5 -11 l7 22 l6 -15 l4 4 h7"
         fill="none" stroke="#FFFFFF" stroke-width="3.2"
         stroke-linecap="round" stroke-linejoin="round"/>

@@ -6,7 +6,7 @@
   --bg: #f5f6f8;
   --surface: #ffffff;
   --surface-2: #eef1f5;
-  --border: #e2e5ea;
+  --border: #1f2430;
   --text: #1f2430;
   --muted: #7a8290;
   --accent: #2f6fed;
@@ -30,7 +30,7 @@
   --bg: #0f1420;
   --surface: #181e2b;
   --surface-2: #212938;
-  --border: #2b3446;
+  --border: #cbd5e1;
   --text: #e6ebf4;
   --muted: #93a0b4;
   --accent: #6ea8ff;
@@ -180,6 +180,31 @@ body {
 .swatch-light { background: linear-gradient(135deg, #fff 0%, #f5f6f8 100%); }
 .swatch-dark { background: linear-gradient(135deg, #1f2430 0%, #0f1420 100%); }
 .swatch-system { background: linear-gradient(135deg, #fff 0%, #1f2430 100%); }
+
+/* 连接器卡片 */
+.connectors-panel { width: 400px; }
+.connectors-list { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+.connector-card {
+  display: flex; gap: 12px; padding: 14px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+}
+.connector-icon { width: 36px; height: 36px; flex-shrink: 0; }
+.connector-main { flex: 1; min-width: 0; }
+.connector-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.connector-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.connector-dot.on { background: var(--ok); }
+.connector-dot.off { background: var(--err); }
+.connector-status { font-size: 11px; color: var(--muted); font-weight: 400; }
+.connector-desc { font-size: 12px; color: var(--muted); margin: 4px 0 0; line-height: 1.4; }
+.connector-meta { font-size: 11px; color: var(--muted); margin: 6px 0 0; word-break: break-all; }
+.connector-actions { margin-top: 10px; display: flex; gap: 8px; }
+.btn-sm {
+  font-size: 12px; padding: 5px 12px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  cursor: pointer; transition: all 0.15s ease;
+}
+.btn-sm:hover { border-color: var(--accent); color: var(--accent); }
+.btn-sm.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 
 @media print {
   body { background: #fff; color: #000; }

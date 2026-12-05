@@ -18,7 +18,7 @@
               <stop class="mark-stop-b" offset="100%" stop-color="#EC4899"/>
             </linearGradient>
           </defs>
-          <rect x="0" y="0" width="48" height="48" rx="13" fill="url(#markGrad)"/>
+          <rect x="0.5" y="0.5" width="47" height="47" rx="12.5" fill="url(#markGrad)" stroke="#111827" stroke-width="1"/>
           <path d="M9 24 h7 l4.5 -11 l7 22 l6 -15 l4 4 h7" fill="none" stroke="#fff"
                 stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
           <circle cx="41" cy="24" r="2.4" fill="#fff"/>
@@ -34,6 +34,12 @@
       <div class="stat"><label>失败</label><strong id="stat-failed">0</strong></div>
     </div>
     <div class="ws-status" id="ws-status">connecting...</div>
+    <button class="btn-icon" id="connectors-btn" title="连接器" aria-label="连接器">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+      </svg>
+    </button>
     <button class="btn-icon" id="settings-btn" title="设置" aria-label="设置">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="3"></circle>
@@ -82,6 +88,22 @@
       </div>
     </div>
   </main>
+
+  <!-- 连接器抽屉 -->
+  <div class="settings-overlay" id="connectors-overlay" hidden>
+    <aside class="settings-panel connectors-panel" role="dialog" aria-modal="true" aria-label="连接器">
+      <div class="settings-head">
+        <h2>连接器</h2>
+        <button class="btn-icon" id="connectors-close" aria-label="关闭连接器">×</button>
+      </div>
+      <div class="settings-body">
+        <p class="muted small">管理外部数据源连接。凭证只从本地 .env 读取，不会显示在界面或推送到面板。</p>
+        <div id="connectors-list" class="connectors-list">
+          <p class="muted">加载中...</p>
+        </div>
+      </div>
+    </aside>
+  </div>
 
   <!-- 设置抽屉 -->
   <div class="settings-overlay" id="settings-overlay" hidden>

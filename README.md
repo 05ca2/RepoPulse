@@ -35,9 +35,17 @@ data/            事件日志、状态、死信、确认队列、整理输出
 ## 启动
 
 ### 方式一：桌面应用（推荐）
-1. 双击 `desktop/安装到桌面.vbs` —— 桌面出现 `RepoPulse` 快捷方式（只需一次）
-2. 以后双击桌面图标 —— 自动拉起服务 + 打开独立应用窗口
-3. 停止服务：双击 `desktop/停止服务.vbs`
+- **直接双击 `desktop/RepoPulse.exe`** —— 真正的 Windows 可执行文件（7-Zip 自解压启动器，211KB），自动拉起服务 + 打开独立应用窗口
+- 或双击 `desktop/安装到桌面.vbs` 建桌面快捷方式（只需一次），以后双击图标启动
+- 停止服务：双击 `desktop/停止服务.vbs`
+
+> exe 内含项目绝对路径；移动项目后运行 `node desktop/build-exe.js` 重新生成。打包依赖 7-Zip（本机已装于 `C:\Program Files\7-Zip`）。
+
+### 连接器
+顶部工具栏的「链接」图标打开连接器面板，可查看 GitHub / Notion / Obsidian / 邮件 / ima 的连接状态：
+- **GitHub**：自动检测 gh CLI 登录态与当前仓库，显示账号与仓库名
+- **Obsidian**：检测 vault 路径、笔记数、写回白名单（Inbox/、Research/）；需在 `.env` 配 `OBSIDIAN_VAULT_PATH` 并在 `config/connectors.yaml` 启用
+- **Notion / 邮件 / ima**：显示配置状态与配置说明
 
 ### 方式二：命令行
 ```bash

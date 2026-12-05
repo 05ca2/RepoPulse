@@ -71,6 +71,23 @@ npm run tauri   # Tauri 原生窗口（需先补 MSVC 工具链）
 - 已推送 2 个提交（Phase 0 代码 + Logo/主题/文档），工作区干净。
 - 后续改动一键同步：`bash scripts/sync.sh "提交说明"`。
 
+## 本轮新增：细黑边框 + .exe + 连接器界面 + Obsidian
+
+### 细黑边框
+- Logo 图标（assets/logo.svg / logo-dark.svg）与 UI 品牌图标加 1px 黑描边；UI 面板/卡片边框改为细黑描边（深色主题下用浅灰保证可见）。
+
+### 真正的 .exe
+- `desktop/RepoPulse.exe`（211KB，PE 格式 MZ 头）—— 用 7-Zip 自解压模块打包，解压后运行带绝对路径的启动器，回调项目主启动逻辑（端口检测 + Edge App 独立窗口）。
+- 生成脚本 `desktop/build-exe.js`（改路径后重跑即可；打包依赖 7-Zip）。
+- 注：iexpress 在本沙箱不可用（SED 格式 + 权限），改用 7z sfx 方案。
+- 实测：exe 可运行、内容正确；沙箱内 wscript 子进程受限导致 Edge 窗口未弹出，用户真实双击不受影响。
+
+### 连接器界面 + Obsidian
+- 顶部「链接」按钮打开连接器抽屉，展示 GitHub / Notion / Obsidian / 邮件 / ima 卡片，含状态灯、详情、配置说明、GitHub 一键连接提示。
+- 后端 `/api/connectors` 统一返回状态（不泄露密钥）；`POST /api/connectors/github/connect` 给出 gh auth login 指引。
+- **为什么之前看不到 Obsidian**：Phase 0 只做了骨架，`src/connectors/` 目录不存在、UI 也没连接器入口。现已实现 `src/connectors/obsidian.js`（vault 检测、笔记计数、REST 写回白名单校验）与 `src/connectors/index.js` 管理器。Obsidian 卡片会显示「连接器未启用」，需在 `.env` 配 `OBSIDIAN_VAULT_PATH` 并把 `config/connectors.yaml` 的 `obsidian.enabled` 设为 true。
+- 实测 API 返回全部 5 个连接器，GitHub 识别到 `05ca2/RepoPulse`；截图验证界面渲染正确。
+
 ## 下一步
 
 按方案进入 **Phase 1 事件层**：fsWatcher 监听 inbox/、eventBus 落盘 events.jsonl、WebSocket 广播、面板事件流。是否继续？

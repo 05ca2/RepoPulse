@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { createRouter } from "./core/http.js";
+import { listConnectors } from "./connectors/index.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -22,6 +23,23 @@ router.get("/health", (ctx) => {
 
 router.get("/api/info", (ctx) => {
   ctx.json(ctx.res, 200, { name: "RepoPulse", version: "0.1.0", phase: 0 });
+});
+
+// 连接器状态列表（不返回任何密钥）
+router.get("/api/connectors", (ctx) => {
+  ctx.json(ctx.res, 200, { connectors: listConnectors(ROOT) });
+});
+
+// 连接仓库：用 gh CLI 打开浏览器认证（仅 GitHub）
+router.post("/api/connectors/:id/connect", (ctx) => {
+  if (ctx.params.id !== "github") {
+    ctx.json(ctx.res, 400, { ok: false, error: "该连接器暂不支持一键连接" });
+    return;
+  }
+  ctx.json(ctx.res, 200, {
+    ok: true,
+    hint: "请在终端运行 gh auth login 完成 GitHub 认证，然后刷新页面"
+  });
 });
 
 // 网关内部转发入口（Phase 3 补齐验签与事件落盘）
