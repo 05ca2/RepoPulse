@@ -34,6 +34,27 @@
       <div class="stat"><label>失败</label><strong id="stat-failed">0</strong></div>
     </div>
     <div class="ws-status" id="ws-status">connecting...</div>
+    <div class="user-chip" id="user-chip" title="账户">
+      <span class="user-avatar" id="user-avatar">?</span>
+      <span class="user-email" id="user-email">未登录</span>
+      <span class="user-role" id="user-role" hidden>管理员</span>
+    </div>
+    <button class="btn-icon" id="feedback-btn" title="反馈" aria-label="反馈">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+      </svg>
+    </button>
+    <button class="btn-icon" id="admin-btn" title="管理面板" aria-label="管理面板" hidden>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3z"></path>
+      </svg>
+    </button>
+    <button class="btn-icon" id="logout-btn" title="退出登录" aria-label="退出登录">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+        <path d="M16 17l5-5-5-5M21 12H9"></path>
+      </svg>
+    </button>
     <button class="btn-icon" id="connectors-btn" title="连接器" aria-label="连接器">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
@@ -47,6 +68,15 @@
       </svg>
     </button>
   </header>
+
+  <!-- 冻结账户提醒横幅 -->
+  <div class="frozen-banner" id="frozen-banner" hidden>
+    <div class="frozen-banner-inner">
+      <strong>⚠ 你的账户已被冻结</strong>
+      <span>你当前只能通过反馈功能向管理员申诉。请提交反馈说明情况。</span>
+      <button class="btn-sm" id="frozen-feedback-btn">提交反馈 / 申诉</button>
+    </div>
+  </div>
 
   <main class="layout">
     <aside class="sidebar">
@@ -88,6 +118,60 @@
       </div>
     </div>
   </main>
+
+  <!-- 反馈抽屉（普通用户） -->
+  <div class="settings-overlay" id="feedback-overlay" hidden>
+    <aside class="settings-panel" role="dialog" aria-modal="true" aria-label="反馈">
+      <div class="settings-head">
+        <h2>意见反馈</h2>
+        <button class="btn-icon" id="feedback-close" aria-label="关闭反馈">×</button>
+      </div>
+      <div class="settings-body">
+        <p class="muted small" id="feedback-intro">提交你的建议或问题，管理员会收到并查看。</p>
+        <div class="field">
+          <label for="feedback-type">反馈类型</label>
+          <select id="feedback-type">
+            <option value="suggestion">功能建议</option>
+            <option value="bug">问题报告</option>
+            <option value="appeal">账户申诉</option>
+            <option value="other">其他</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="feedback-content">反馈内容</label>
+          <textarea id="feedback-content" placeholder="请描述你的建议或遇到的问题..." style="width:100%;min-height:100px;padding:10px;background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:6px;font:inherit;"></textarea>
+        </div>
+        <button class="btn-sm primary" id="feedback-submit" style="width:100%;padding:10px;">提交反馈</button>
+        <div class="message" id="feedback-message"></div>
+        <div class="section-title">我的反馈记录</div>
+        <div id="my-feedback-list" class="feedback-list"><p class="muted">加载中...</p></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- 管理抽屉（管理员） -->
+  <div class="settings-overlay" id="admin-overlay" hidden>
+    <aside class="settings-panel admin-panel" role="dialog" aria-modal="true" aria-label="管理面板">
+      <div class="settings-head">
+        <h2>管理面板</h2>
+        <button class="btn-icon" id="admin-close" aria-label="关闭管理面板">×</button>
+      </div>
+      <div class="settings-body">
+        <div class="tabs">
+          <button class="tab active" data-admin-tab="users">用户管理</button>
+          <button class="tab" data-admin-tab="feedback">反馈管理</button>
+        </div>
+        <div id="admin-users-view">
+          <p class="muted small">所有注册用户及其用途问卷答案。冻结后该用户登录会看到提醒，仍可提交反馈申诉。</p>
+          <div id="admin-users-list" class="admin-list"><p class="muted">加载中...</p></div>
+        </div>
+        <div id="admin-feedback-view" hidden>
+          <p class="muted small">所有用户提交的反馈，含反馈人与时间。</p>
+          <div id="admin-feedback-list" class="admin-list"><p class="muted">加载中...</p></div>
+        </div>
+      </div>
+    </aside>
+  </div>
 
   <!-- 连接器抽屉 -->
   <div class="settings-overlay" id="connectors-overlay" hidden>

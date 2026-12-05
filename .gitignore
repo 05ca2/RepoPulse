@@ -15,6 +15,9 @@ npm-debug.log*
 .rustup-init.exe
 .npm-cache/
 data/edge-profile/
+data/users.json
+data/sessions.json
+data/feedback.json
 data/*.png
 *.log
 desktop/*.lnk

@@ -1,0 +1,95 @@
+/* 登录注册页样式：与面板一致的浅/深主题、渐变品牌、细黑边框 */
+:root, :root[data-theme="light"] {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --border: #1f2430;
+  --text: #1f2430;
+  --muted: #7a8290;
+  --accent: #2f6fed;
+  --ok: #16845b;
+  --err: #c0392b;
+  --brand-blue: #2563eb;
+  --brand-white: #ffffff;
+  --brand-pink: #ec4899;
+  --brand-grad: linear-gradient(90deg, var(--brand-blue) 0%, var(--brand-white) 48%, var(--brand-white) 52%, var(--brand-pink) 100%);
+  --mark-a: #2563eb;
+  --mark-b: #ec4899;
+  --brand-shadow: drop-shadow(0 1px 1px rgba(15,23,42,0.18));
+}
+:root[data-theme="dark"] {
+  --bg: #0f1420;
+  --surface: #181e2b;
+  --surface-2: #212938;
+  --border: #cbd5e1;
+  --text: #e6ebf4;
+  --muted: #93a0b4;
+  --accent: #6ea8ff;
+  --ok: #4ade80;
+  --err: #f87171;
+  --brand-blue: #60a5fa;
+  --brand-white: #ffffff;
+  --brand-pink: #f472b6;
+  --brand-grad: linear-gradient(90deg, var(--brand-pink) 0%, var(--brand-white) 48%, var(--brand-white) 52%, var(--brand-blue) 100%);
+  --mark-a: #f472b6;
+  --mark-b: #60a5fa;
+  --brand-shadow: none;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg); color: var(--text);
+  font: 14px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.auth-card {
+  width: 440px; max-width: calc(100vw - 32px);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 32px;
+  box-shadow: 0 12px 40px rgba(15,23,42,0.12);
+}
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; }
+.brand-mark { display: inline-flex; }
+.brand-mark .mark-stop-a { stop-color: var(--mark-a); }
+.brand-mark .mark-stop-b { stop-color: var(--mark-b); }
+.brand-wordmark {
+  font-size: 22px; font-weight: 800; letter-spacing: -0.5px;
+  background: var(--brand-grad); -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent; filter: var(--brand-shadow);
+}
+h1 { font-size: 20px; margin: 0 0 4px; }
+.subtitle { color: var(--muted); font-size: 13px; margin: 0 0 24px; }
+.tabs { display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+.tab {
+  flex: 1; padding: 10px; text-align: center; cursor: pointer;
+  background: transparent; color: var(--muted); border: none;
+  border-bottom: 2px solid transparent; font-size: 14px;
+}
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.field { margin-bottom: 16px; }
+.field label { display: block; font-size: 13px; margin-bottom: 6px; font-weight: 500; }
+.field input, .field textarea, .field select {
+  width: 100%; padding: 10px 12px;
+  background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px;
+  font: inherit; outline: none;
+}
+.field input:focus, .field textarea:focus, .field select:focus { border-color: var(--accent); }
+.field textarea { resize: vertical; min-height: 72px; }
+.hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.section-title { font-size: 13px; font-weight: 600; margin: 20px 0 10px; padding-top: 16px; border-top: 1px dashed var(--border); }
+.submit {
+  width: 100%; padding: 12px; margin-top: 8px;
+  background: var(--accent); color: #fff; border: none;
+  border-radius: 6px; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.submit:hover { filter: brightness(1.1); }
+.submit:disabled { opacity: 0.6; cursor: not-allowed; }
+.message { margin-top: 12px; padding: 10px 12px; border-radius: 6px; font-size: 13px; display: none; }
+.message.show { display: block; }
+.message.error { background: color-mix(in srgb, var(--err) 14%, transparent); color: var(--err); }
+.message.success { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.message.info { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.footer-link { text-align: center; margin-top: 16px; font-size: 12px; color: var(--muted); }
+.theme-toggle { position: fixed; top: 16px; right: 16px; }

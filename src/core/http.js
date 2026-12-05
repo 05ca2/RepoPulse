@@ -57,7 +57,15 @@ export function createRouter() {
       }
     }
 
-    const ctx = { req, res, url, pathname, query, params: {}, rawBody, body, json };
+    // 解析 Cookie 为对象，供会话鉴权使用
+    const cookies = {};
+    const cookieHeader = req.headers.cookie || "";
+    for (const pair of cookieHeader.split(";")) {
+      const idx = pair.indexOf("=");
+      if (idx > 0) cookies[pair.slice(0, idx).trim()] = decodeURIComponent(pair.slice(idx + 1).trim());
+    }
+
+    const ctx = { req, res, url, pathname, query, cookies, params: {}, rawBody, body, json };
 
     for (const route of routes) {
       if (route.method !== req.method) continue;

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登录 - RepoPulse</title>
+  <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="login.css">
+</head>
+<body>
+  <button class="btn-icon theme-toggle" id="theme-toggle" title="切换主题" aria-label="切换主题">◐</button>
+  <div class="auth-card">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="34" height="34">
+          <defs>
+            <linearGradient id="markGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop class="mark-stop-a" offset="0%" stop-color="#2563EB"/>
+              <stop class="mark-stop-b" offset="100%" stop-color="#EC4899"/>
+            </linearGradient>
+          </defs>
+          <rect x="0.5" y="0.5" width="47" height="47" rx="12.5" fill="url(#markGrad)" stroke="#111827" stroke-width="1"/>
+          <path d="M9 24 h7 l4.5 -11 l7 22 l6 -15 l4 4 h7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="41" cy="24" r="2.4" fill="#fff"/>
+        </svg>
+      </span>
+      <span class="brand-wordmark"><span>Repo</span><span>Pulse</span></span>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-mode="login">登录</button>
+      <button class="tab" data-mode="register">注册</button>
+    </div>
+
+    <form id="login-form">
+      <h1>欢迎回来</h1>
+      <p class="subtitle">登录后进入 RepoPulse 控制台</p>
+      <div class="field">
+        <label for="login-email">邮箱</label>
+        <input id="login-email" type="email" autocomplete="email" required placeholder="you@example.com">
+      </div>
+      <div class="field">
+        <label for="login-password">密码</label>
+        <input id="login-password" type="password" autocomplete="current-password" required placeholder="输入密码">
+      </div>
+      <button class="submit" type="submit">登录</button>
+    </form>
+
+    <form id="register-form" hidden>
+      <h1>创建账号</h1>
+      <p class="subtitle">注册前请填写用途问卷，帮助我们了解你的使用场景</p>
+      <div class="field">
+        <label for="reg-email">邮箱</label>
+        <input id="reg-email" type="email" autocomplete="email" required placeholder="you@example.com">
+      </div>
+      <div class="field">
+        <label for="reg-password">密码</label>
+        <input id="reg-password" type="password" autocomplete="new-password" required minlength="8" placeholder="至少 8 位">
+      </div>
+
+      <div class="section-title">用途问卷</div>
+      <div class="field">
+        <label for="reg-scenario">使用场景 <span style="color:var(--err)">*</span></label>
+        <select id="reg-scenario" required>
+          <option value="">请选择</option>
+          <option value="个人知识管理">个人知识管理</option>
+          <option value="团队协作">团队协作</option>
+          <option value="代码仓库监控">代码仓库监控</option>
+          <option value="学习研究">学习研究</option>
+          <option value="自动化工作流">自动化工作流</option>
+          <option value="其他">其他</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="reg-desc">希望用 RepoPulse 做什么？</label>
+        <textarea id="reg-desc" placeholder="简单描述你的用途（选填）"></textarea>
+      </div>
+      <div class="field">
+        <label for="reg-source">从哪里了解到 RepoPulse？</label>
+        <select id="reg-source">
+          <option value="">请选择（选填）</option>
+          <option value="自己搜索">自己搜索</option>
+          <option value="朋友推荐">朋友推荐</option>
+          <option value="社交媒体">社交媒体</option>
+          <option value="GitHub">GitHub</option>
+          <option value="其他">其他</option>
+        </select>
+      </div>
+      <button class="submit" type="submit">注册并登录</button>
+    </form>
+
+    <div class="message" id="message"></div>
+    <div class="footer-link">RepoPulse · 仓库实时监听与多智能体自动化平台</div>
+  </div>
+  <script type="module" src="login.js"></script>
+</body>
+</html>

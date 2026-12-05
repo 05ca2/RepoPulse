@@ -1,4 +1,13 @@
-// 面板前端入口：主题设置、WebSocket 连接与实时事件流渲染（Phase 0 空壳）
+// 面板前端入口：登录态校验、主题设置、连接器、反馈、WebSocket 与实时事件流
+// 未登录直接跳转登录页（顶层 await，ES Module 支持）
+const authResult = await fetch("/api/auth/me").then((r) => r.json()).catch(() => ({ ok: false }));
+if (!authResult.ok) {
+  location.href = "/login.html";
+  throw new Error("redirecting to login");
+}
+const currentUser = authResult.user;
+const isFrozen = Boolean(authResult.frozen);
+
 const statusEl = document.getElementById("ws-status");
 const listEl = document.getElementById("event-list");
 const searchEl = document.getElementById("event-search");
@@ -228,3 +237,179 @@ searchEl.addEventListener("input", () => {
 connect();
 
 if (openConnectorsByUrl) loadConnectors();
+
+// ===== 用户态显示 =====
+document.getElementById("user-avatar").textContent = (currentUser.email[0] || "?").toUpperCase();
+document.getElementById("user-email").textContent = currentUser.email;
+const roleEl = document.getElementById("user-role");
+const isAdmin = currentUser.role === "admin" && !isFrozen;
+if (isAdmin) {
+  roleEl.hidden = false;
+  document.getElementById("admin-btn").hidden = false;
+}
+if (isFrozen) {
+  document.getElementById("frozen-banner").hidden = false;
+  document.getElementById("feedback-intro").textContent = "你的账户已被冻结。可在此提交申诉，管理员会收到你的反馈。";
+}
+
+// 退出登录
+document.getElementById("logout-btn").addEventListener("click", async () => {
+  await fetch("/api/auth/logout", { method: "POST" });
+  location.href = "/login.html";
+});
+
+// ===== 反馈抽屉 =====
+const feedbackOverlay = document.getElementById("feedback-overlay");
+const feedbackBtn = document.getElementById("feedback-btn");
+const feedbackClose = document.getElementById("feedback-close");
+const frozenFeedbackBtn = document.getElementById("frozen-feedback-btn");
+const feedbackContent = document.getElementById("feedback-content");
+const feedbackType = document.getElementById("feedback-type");
+const feedbackMessage = document.getElementById("feedback-message");
+const myFeedbackList = document.getElementById("my-feedback-list");
+
+function openFeedback() {
+  feedbackOverlay.hidden = false;
+  if (isFrozen) feedbackType.value = "appeal";
+  loadMyFeedback();
+}
+feedbackBtn.addEventListener("click", openFeedback);
+frozenFeedbackBtn.addEventListener("click", openFeedback);
+feedbackClose.addEventListener("click", () => { feedbackOverlay.hidden = true; });
+feedbackOverlay.addEventListener("click", (e) => { if (e.target === feedbackOverlay) feedbackOverlay.hidden = true; });
+
+function feedbackItemHtml(item) {
+  const date = new Date(item.createdAt).toLocaleString("zh-CN", { hour12: false });
+  const typeTag = item.type === "appeal" ? "<span class='tag appeal-tag'>申诉</span>" : "<span class='tag'>" + escapeHtml(item.type) + "</span>";
+  const frozenTag = item.fromFrozen ? "<span class='tag frozen-tag'>冻结时提交</span>" : "";
+  return "<div class='feedback-item'>" +
+    "<div class='feedback-item-head'><strong>" + escapeHtml(item.userEmail) + "</strong>" + typeTag + frozenTag + "<span>" + date + "</span></div>" +
+    "<p>" + escapeHtml(item.content) + "</p>" +
+    "<div class='feedback-item-head'><span>状态：" + escapeHtml(item.status) + "</span></div>" +
+    "</div>";
+}
+
+async function loadMyFeedback() {
+  myFeedbackList.innerHTML = "<p class='muted'>加载中...</p>";
+  try {
+    const res = await fetch("/api/feedback/mine");
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "加载失败");
+    myFeedbackList.innerHTML = data.items.length ? data.items.map(feedbackItemHtml).join("") : "<p class='muted'>暂无反馈记录</p>";
+  } catch (err) {
+    myFeedbackList.innerHTML = "<p class='muted'>加载失败：" + escapeHtml(err.message) + "</p>";
+  }
+}
+
+document.getElementById("feedback-submit").addEventListener("click", async () => {
+  const content = feedbackContent.value.trim();
+  if (!content) { feedbackMessage.textContent = "请填写反馈内容"; feedbackMessage.className = "message show error"; return; }
+  try {
+    const res = await fetch("/api/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: feedbackType.value, content })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "提交失败");
+    feedbackContent.value = "";
+    feedbackMessage.textContent = "反馈已提交，管理员会收到。";
+    feedbackMessage.className = "message show success";
+    loadMyFeedback();
+  } catch (err) {
+    feedbackMessage.textContent = "提交失败：" + err.message;
+    feedbackMessage.className = "message show error";
+  }
+});
+
+// ===== 管理抽屉 =====
+const adminOverlay = document.getElementById("admin-overlay");
+const adminClose = document.getElementById("admin-close");
+const adminUsersList = document.getElementById("admin-users-list");
+const adminFeedbackList = document.getElementById("admin-feedback-list");
+
+document.getElementById("admin-btn").addEventListener("click", () => {
+  adminOverlay.hidden = false;
+  loadAdminUsers();
+});
+adminClose.addEventListener("click", () => { adminOverlay.hidden = true; });
+adminOverlay.addEventListener("click", (e) => { if (e.target === adminOverlay) adminOverlay.hidden = true; });
+
+document.querySelectorAll("[data-admin-tab]").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll("[data-admin-tab]").forEach((t) => t.classList.toggle("active", t === tab));
+    const isUsers = tab.dataset.adminTab === "users";
+    document.getElementById("admin-users-view").hidden = !isUsers;
+    document.getElementById("admin-feedback-view").hidden = isUsers;
+    if (isUsers) loadAdminUsers(); else loadAdminFeedback();
+  });
+});
+
+async function loadAdminUsers() {
+  adminUsersList.innerHTML = "<p class='muted'>加载中...</p>";
+  try {
+    const res = await fetch("/api/admin/users");
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "加载失败");
+    adminUsersList.innerHTML = data.users.length ? data.users.map((u) => {
+      const date = new Date(u.createdAt).toLocaleString("zh-CN", { hour12: false });
+      const p = u.purpose || {};
+      const frozenTag = u.frozen ? "<span class='tag frozen-tag'>已冻结</span>" : "";
+      const adminTag = u.role === "admin" ? "<span class='tag admin-tag'>管理员</span>" : "";
+      const action = u.email === currentUser.email
+        ? "<span class='muted small'>（你自己）</span>"
+        : "<button class='btn-sm' data-user-id='" + escapeHtml(u.id) + "' data-frozen='" + (u.frozen ? "false" : "true") + "'>" + (u.frozen ? "解冻" : "冻结") + "</button>";
+      return "<div class='admin-item'>" +
+        "<div class='admin-item-head'><strong>" + escapeHtml(u.email) + "</strong>" + adminTag + frozenTag + "<span>" + date + "</span></div>" +
+        "<p><b>用途：</b>" + escapeHtml(p.scenario || "-") + " · " + escapeHtml(p.source || "-") + "</p>" +
+        "<p><b>描述：</b>" + escapeHtml(p.description || "-") + "</p>" +
+        "<div class='connector-actions'>" + action + "</div>" +
+        "</div>";
+    }).join("") : "<p class='muted'>暂无用户</p>";
+
+    adminUsersList.querySelectorAll("button[data-user-id]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          const res = await fetch("/api/admin/users/" + encodeURIComponent(btn.dataset.userId) + "/freeze", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ frozen: btn.dataset.frozen === "true" })
+          });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || "操作失败");
+          loadAdminUsers();
+        } catch (err) { alert("操作失败：" + err.message); }
+      });
+    });
+  } catch (err) {
+    adminUsersList.innerHTML = "<p class='muted'>加载失败：" + escapeHtml(err.message) + "</p>";
+  }
+}
+
+async function loadAdminFeedback() {
+  adminFeedbackList.innerHTML = "<p class='muted'>加载中...</p>";
+  try {
+    const res = await fetch("/api/admin/feedback");
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "加载失败");
+    adminFeedbackList.innerHTML = data.items.length ? data.items.map((item) => {
+      const date = new Date(item.createdAt).toLocaleString("zh-CN", { hour12: false });
+      const typeTag = item.type === "appeal" ? "<span class='tag appeal-tag'>申诉</span>" : "<span class='tag'>" + escapeHtml(item.type) + "</span>";
+      const frozenTag = item.fromFrozen ? "<span class='tag frozen-tag'>冻结时提交</span>" : "";
+      return "<div class='admin-item'>" +
+        "<div class='admin-item-head'><strong>反馈人：" + escapeHtml(item.userEmail) + "</strong>" + typeTag + frozenTag + "<span>" + date + "</span></div>" +
+        "<p>" + escapeHtml(item.content) + "</p>" +
+        "<div class='connector-actions'><span class='muted small'>状态：" + escapeHtml(item.status) + "</span></div>" +
+        "</div>";
+    }).join("") : "<p class='muted'>暂无反馈</p>";
+  } catch (err) {
+    adminFeedbackList.innerHTML = "<p class='muted'>加载失败：" + escapeHtml(err.message) + "</p>";
+  }
+}
+
+// Escape 关闭所有抽屉
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    feedbackOverlay.hidden = true;
+    adminOverlay.hidden = true;
+  }
+});

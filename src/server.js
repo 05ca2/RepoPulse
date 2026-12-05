@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { createRouter } from "./core/http.js";
 import { listConnectors } from "./connectors/index.js";
+import { createAuth, COOKIE_NAME, ADMIN_EMAIL } from "./core/auth.js";
+import { createFeedbackStore } from "./core/feedback.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -16,6 +18,100 @@ for (const dir of ["inbox", "data", "data/organized", "logs"]) {
 }
 
 const router = createRouter();
+const auth = createAuth(ROOT);
+const feedback = createFeedbackStore(ROOT);
+
+// 设置会话 Cookie（HttpOnly 防止 XSS 窃取）
+function setSessionCookie(res, token) {
+  res.setHeader("Set-Cookie", COOKIE_NAME + "=" + encodeURIComponent(token) + "; Path=/; HttpOnly; SameSite=Lax");
+}
+
+// ===== 认证 API =====
+router.post("/api/auth/register", (ctx) => {
+  const { email, password, purpose } = ctx.body || {};
+  const result = auth.register({ email, password, purpose });
+  if (!result.ok) { ctx.json(ctx.res, 400, result); return; }
+  // 注册成功后自动登录，创建会话
+  const session = auth.login(email, password);
+  setSessionCookie(ctx.res, session.token);
+  ctx.json(ctx.res, 200, { ok: true, user: result.user, token: session.token });
+});
+
+router.post("/api/auth/login", (ctx) => {
+  const { email, password } = ctx.body || {};
+  const result = auth.login(email, password);
+  if (!result.ok) { ctx.json(ctx.res, 401, result); return; }
+  setSessionCookie(ctx.res, result.token);
+  ctx.json(ctx.res, 200, result);
+});
+
+router.post("/api/auth/logout", (ctx) => {
+  auth.logout(ctx.cookies[COOKIE_NAME]);
+  setSessionCookie(ctx.res, "");
+  ctx.json(ctx.res, 200, { ok: true });
+});
+
+router.get("/api/auth/me", (ctx) => {
+  const sess = auth.requireAuth(ctx);
+  if (!sess) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
+  ctx.json(ctx.res, 200, { ok: true, user: sess.user, frozen: sess.frozen });
+});
+
+// ===== 反馈 API（登录即可，冻结用户也可提交） =====
+router.get("/api/feedback/mine", (ctx) => {
+  const token = ctx.cookies[COOKIE_NAME];
+  const user = auth.sessionUser(token);
+  if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
+  ctx.json(ctx.res, 200, { ok: true, items: feedback.listByUser(user.id) });
+});
+
+router.post("/api/feedback", (ctx) => {
+  const token = ctx.cookies[COOKIE_NAME];
+  const user = auth.sessionUser(token);
+  if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
+  const result = feedback.add(user, {
+    type: ctx.body?.type,
+    content: ctx.body?.content,
+    fromFrozen: user.frozen
+  });
+  if (!result.ok) { ctx.json(ctx.res, 400, result); return; }
+  ctx.json(ctx.res, 200, result);
+});
+
+// ===== 管理员 API =====
+function requireAdmin(ctx) {
+  const sess = auth.requireAuth(ctx);
+  if (!sess || sess.frozen) return null;
+  if (sess.user.role !== "admin") return null;
+  return sess;
+}
+
+router.get("/api/admin/users", (ctx) => {
+  if (!requireAdmin(ctx)) { ctx.json(ctx.res, 403, { ok: false, error: "需要管理员权限" }); return; }
+  ctx.json(ctx.res, 200, { ok: true, users: auth.listUsers() });
+});
+
+router.post("/api/admin/users/:id/freeze", (ctx) => {
+  if (!requireAdmin(ctx)) { ctx.json(ctx.res, 403, { ok: false, error: "需要管理员权限" }); return; }
+  const result = auth.setFrozen(ctx.params.id, ctx.body?.frozen !== false);
+  ctx.json(ctx.res, result.ok ? 200 : 404, result);
+});
+
+router.get("/api/admin/feedback", (ctx) => {
+  if (!requireAdmin(ctx)) { ctx.json(ctx.res, 403, { ok: false, error: "需要管理员权限" }); return; }
+  ctx.json(ctx.res, 200, { ok: true, items: feedback.list() });
+});
+
+router.post("/api/admin/feedback/:id/status", (ctx) => {
+  if (!requireAdmin(ctx)) { ctx.json(ctx.res, 403, { ok: false, error: "需要管理员权限" }); return; }
+  const result = feedback.setStatus(ctx.params.id, ctx.body?.status);
+  ctx.json(ctx.res, result.ok ? 200 : 404, result);
+});
+
+router.get("/api/admin/info", (ctx) => {
+  if (!requireAdmin(ctx)) { ctx.json(ctx.res, 403, { ok: false, error: "需要管理员权限" }); return; }
+  ctx.json(ctx.res, 200, { ok: true, adminEmail: ADMIN_EMAIL });
+});
 
 router.get("/health", (ctx) => {
   ctx.json(ctx.res, 200, { status: "ok" });

@@ -88,6 +88,25 @@ npm run tauri   # Tauri 原生窗口（需先补 MSVC 工具链）
 - **为什么之前看不到 Obsidian**：Phase 0 只做了骨架，`src/connectors/` 目录不存在、UI 也没连接器入口。现已实现 `src/connectors/obsidian.js`（vault 检测、笔记计数、REST 写回白名单校验）与 `src/connectors/index.js` 管理器。Obsidian 卡片会显示「连接器未启用」，需在 `.env` 配 `OBSIDIAN_VAULT_PATH` 并把 `config/connectors.yaml` 的 `obsidian.enabled` 设为 true。
 - 实测 API 返回全部 5 个连接器，GitHub 识别到 `05ca2/RepoPulse`；截图验证界面渲染正确。
 
+## 本轮新增：登录注册 + 管理员 + 冻结 + 双向反馈
+
+### 账户系统
+- `src/core/auth.js`：本地 JSON 用户存储、scrypt 加盐密码哈希、HttpOnly Cookie 会话、角色（admin/user）、冻结状态。
+- `src/core/feedback.js`：反馈存储，记录提交人邮箱、类型、内容、时间、状态、是否冻结时提交。
+- API：`/api/auth/{register,login,logout,me}`、`/api/feedback(/mine)`、`/api/admin/users`、`/api/admin/users/:id/freeze`、`/api/admin/feedback(/:id/status)`。
+- **管理员账号已预置**：`freshpinapple20120518@outlook.com`，初始密码 `Admin@123456`（用该邮箱注册会自动成为管理员）。
+
+### 登录注册界面
+- `src/ui/login.html|login.css|login.js`：登录/注册切换；注册含用途问卷（使用场景必填、用途描述、了解来源）；渐变 Logo + 细黑边框 + 深浅主题；未登录访问主面板自动跳转登录页。
+- 实测截图：深浅主题、登录页、注册问卷均渲染正确。
+
+### 管理员与普通用户功能
+- 顶部显示当前用户邮箱/角色；反馈图标（所有用户）；盾牌图标（仅管理员）；退出登录。
+- 冻结用户登录后显示醒目横幅，只能提交申诉反馈；管理员反馈里标记「冻结时提交」。
+- 管理员面板：用户管理（问卷答案 + 冻结/解冻）、反馈管理（反馈人 + 类型 + 时间 + 状态）。
+- 端到端实测通过：注册 → 提交反馈 → 管理员查看 → 冻结 → 冻结用户登录 → 冻结用户提交反馈 → 管理员看到标记。
+- 隐私数据（users/sessions/feedback.json）已加入 .gitignore，不进开源仓库。
+
 ## 下一步
 
 按方案进入 **Phase 1 事件层**：fsWatcher 监听 inbox/、eventBus 落盘 events.jsonl、WebSocket 广播、面板事件流。是否继续？
