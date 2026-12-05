@@ -54,6 +54,23 @@ npm test        # Phase 0 验收
 npm run tauri   # Tauri 原生窗口（需先补 MSVC 工具链）
 ```
 
+## 本轮新增：Logo + 主题设置 + GitHub 开源
+
+### Logo 设计
+- `assets/logo.svg`（浅色）与 `assets/logo-dark.svg`（深色）：图标（脉冲波形+仓库节点）+ 文字标识。
+- 渐变严格按要求：浅色 **蓝→白→粉**（Repo 蓝白、Pulse 白粉）；深色翻转成 **粉→白→蓝**。
+- UI 左上角品牌用 CSS `background-clip:text` 实现同一渐变，`data-theme` 切换时自动翻转；已用 Edge headless 截图验证浅色/深色两种渲染均正确。
+
+### 主题设置
+- 设置齿轮按钮 → 抽屉面板，三选项：浅色 / 深色 / 跟随系统。
+- `localStorage` 持久化；跟随系统用 `prefers-color-scheme` 实时监听。
+- 支持 URL 参数 `?theme=light|dark|system` 临时预览；`?theme=light` 仅覆盖本次加载，不清空持久化设置。
+
+### GitHub 开源
+- 仓库：**https://github.com/05ca2/RepoPulse**（公开）
+- 已推送 2 个提交（Phase 0 代码 + Logo/主题/文档），工作区干净。
+- 后续改动一键同步：`bash scripts/sync.sh "提交说明"`。
+
 ## 下一步
 
 按方案进入 **Phase 1 事件层**：fsWatcher 监听 inbox/、eventBus 落盘 events.jsonl、WebSocket 广播、面板事件流。是否继续？
