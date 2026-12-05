@@ -1,0 +1,172 @@
+# 自动化规则：四种形态并行，同一事件可被多条订阅，去重键为 ruleId + event.id
+settings:
+  maxParallelRuns: 4
+  defaultTimeoutMs: 120000
+  defaultRetries: 1
+  circuitBreakerThreshold: 3
+
+rules:
+  - id: tidy-inbox
+    kind: event
+    enabled: true
+    priority: 5
+    mutexKey: organized-write
+    description: inbox 新文件且乱码评分 > 0.6 时整理成结构化 md 并通知
+    trigger:
+      source: fs
+      type: file.created
+      pathGlob: "inbox/**/*"
+    condition:
+      - field: payload.ext
+        op: in
+        value: [".txt", ".tmp", ".md", ".log"]
+      - field: payload.garbledScore
+        op: gt
+        value: 0.6
+    action:
+      agent: organizer
+      modelProfile: fast
+      output:
+        dir: data/organized
+        format: markdown
+        frontmatter: true
+      notify:
+        channels: [email]
+        on: [success, failure]
+    debounceMs: 5000
+
+  - id: github-push-digest
+    kind: event
+    enabled: false
+    priority: 4
+    description: GitHub push 事件生成提交摘要并邮件
+    trigger:
+      source: github
+      type: github.push
+    action:
+      agent: analyzer
+      notify:
+        channels: [email]
+        on: [success]
+    debounceMs: 1000
+
+  - id: notion-to-obsidian
+    kind: event
+    enabled: false
+    priority: 4
+    mutexKey: vault-write
+    description: Notion 页面更新后同步到 Obsidian 白名单目录
+    trigger:
+      source: notion
+      type: notion.page.updated
+    action:
+      agent: syncer
+    debounceMs: 2000
+
+  - id: daily-report
+    kind: schedule
+    enabled: false
+    priority: 3
+    schedule: "0 21 * * *"
+    description: 每天 21:00 汇总当日事件生成日报并邮件
+    action:
+      agent: summarizer
+      notify:
+        channels: [email]
+        on: [success]
+
+  - id: health-watch
+    kind: monitor
+    enabled: true
+    priority: 6
+    schedule: "*/10 * * * *"
+    description: 每 10 分钟巡检连接器健康，连续 2 次失败告警
+    observe:
+      source: connectors
+      metric: ping
+    assert:
+      - field: consecutiveFailures
+        op: gte
+        value: 2
+    action:
+      agent: notifier
+      notify: [email]
+    cooldownMinutes: 30
+    recoveryNotify: true
+
+  - id: inbox-backlog-watch
+    kind: monitor
+    enabled: true
+    priority: 5
+    schedule: "*/15 * * * *"
+    description: inbox 堆积超阈值提醒，冷却期内不重复
+    observe:
+      source: fs
+      query: "inbox/**/*"
+      metric: count
+    assert:
+      - field: count
+        op: gt
+        value: 20
+      - field: oldestAgeHours
+        op: gt
+        value: 24
+    action:
+      agent: notifier
+      notify: [email]
+    cooldownMinutes: 60
+    recoveryNotify: true
+
+  - id: dead-letter-watch
+    kind: monitor
+    enabled: true
+    priority: 7
+    schedule: "*/5 * * * *"
+    description: 死信事件数 > 0 时告警
+    observe:
+      source: dead-letter
+      metric: count
+    assert:
+      - field: count
+        op: gt
+        value: 0
+    action:
+      agent: notifier
+      notify: [email]
+    cooldownMinutes: 15
+
+  - id: secret-scan
+    kind: event
+    enabled: true
+    priority: 9
+    mutexKey: organized-write
+    description: 新文件或 commit 命中密钥 token 时阻断并通知，绝不自动删除
+    trigger:
+      source: fs
+      type: file.created
+      pathGlob: "inbox/**/*"
+    action:
+      agent: analyzer
+      notify: [email]
+      onMatch: block
+
+  - id: knowledge-pipeline
+    kind: workflow
+    enabled: false
+    priority: 3
+    description: 收集 → 分析 → 汇总的 DAG 编排
+    trigger:
+      source: fs
+      type: file.created
+      pathGlob: "inbox/**/*"
+    steps:
+      - id: collect
+        agent: organizer
+      - id: scan
+        agent: analyzer
+        dependsOn: [collect]
+      - id: report
+        agent: summarizer
+        dependsOn: [scan]
+    parallelism: 2
+    onStepFailure: continue

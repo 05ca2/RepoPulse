@@ -1,0 +1,26 @@
+# 独立网关配置：外部 Webhook 统一入口、验签、限流、转发与公网隧道
+gateway:
+  host: 127.0.0.1
+  port: 8787
+  upstream: http://127.0.0.1:3000
+  sharedSecretEnv: GATEWAY_SHARED_SECRET
+  maxBodyBytes: 26214400
+  rateLimit:
+    windowMs: 60000
+    max: 120
+  routes:
+    - path: /webhooks/github
+      source: github
+      signatureHeader: X-Hub-Signature-256
+      secretEnv: GITHUB_WEBHOOK_SECRET
+      deliveryHeader: X-GitHub-Delivery
+    - path: /webhooks/notion
+      source: notion
+      signatureHeader: X-Notion-Signature
+      secretEnv: NOTION_WEBHOOK_SECRET
+      deliveryHeader: X-Request-Id
+  tunnel:
+    enabled: false
+    provider: cloudflared
+    target: http://127.0.0.1:8787
+    urlEnv: TUNNEL_URL

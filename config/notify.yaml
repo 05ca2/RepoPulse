@@ -1,0 +1,15 @@
+# 通知渠道与兜底链，任一渠道成功即停止；全部失败进死信
+channels:
+  - name: wecom
+    enabled: false
+    webhookEnv: WECOM_WEBHOOK_KEY
+  - name: email
+    enabled: true
+    transportEnv: SMTP_URL
+    fromEnv: MAIL_FROM
+    toEnv: MAIL_TO
+  - name: email-backup
+    enabled: true
+    transportEnv: SMTP_URL_BACKUP
+    toEnv: MAIL_TO_BACKUP
+fallback: [wecom, email, email-backup]

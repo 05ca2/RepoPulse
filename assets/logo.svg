@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 64" width="320" height="64" role="img" aria-label="RepoPulse logo">
+  <defs>
+    <linearGradient id="iconGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#EC4899"/>
+    </linearGradient>
+    <linearGradient id="wordGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="48%" stop-color="#FFFFFF"/>
+      <stop offset="52%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EC4899"/>
+    </linearGradient>
+    <filter id="softShadow" x="-10%" y="-30%" width="120%" height="160%">
+      <feDropShadow dx="0" dy="1" stdDeviation="0.6" flood-color="#0F172A" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+
+  <!-- 图标：渐变圆角方块 + 脉冲波形（同时暗示仓库提交的节点） -->
+  <rect x="0" y="8" width="48" height="48" rx="13" fill="url(#iconGrad)"/>
+  <path d="M9 32 h7 l4.5 -11 l7 22 l6 -15 l4 4 h7"
+        fill="none" stroke="#FFFFFF" stroke-width="3.2"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="41" cy="32" r="2.4" fill="#FFFFFF"/>
+
+  <!-- 文字标识：蓝-白-粉渐变 -->
+  <text x="62" y="44" font-family="Segoe UI, Microsoft YaHei, Arial, sans-serif"
+        font-size="34" font-weight="800" letter-spacing="-0.6"
+        fill="url(#wordGrad)" filter="url(#softShadow)">RepoPulse</text>
+</svg>

@@ -1,0 +1,62 @@
+# RepoPulse 仓库实时监听与多智能体自动化平台
+
+本地运行的仓库实时监听 + 事件驱动自动化 + 多模型智能体系统。用户把未整理内容丢进 `inbox/`，平台自动感知、分派给对应角色的 agent、生成可读文件，并实时推送到桌面面板和邮箱。
+
+## 形态
+
+- **独立桌面应用（当前可用）**：`desktop/RepoPulse.vbs` 启动器 —— 自动拉起后端服务，用 Edge/Chrome 应用模式打开**独立窗口（无地址栏、无标签页、可固定任务栏）**，独立 profile 不与日常浏览器共享会话。这是真正的桌面 App 体验，不是网页标签。
+- **Tauri v2 原生壳（备选，需补工具链）**：`src-tauri/` 骨架已备，本机 MSVC 缺失暂未编译；补齐后可打包成 `.msi` 原生应用。
+- **核心服务**：Node.js 22 + ESM，HTTP API + WebSocket 事件流
+- **独立网关**：单独进程，统一接 Webhook、验签、限流、转发，并管理 cloudflared 公网隧道
+- **存储**：JSON 文件 + YAML 配置，零数据库服务器
+
+## 目录
+
+```
+config/          agents / models / connectors / rules / notify / gateway 配置
+src/core/        事件总线、规则引擎、调度器、模型路由
+src/gateway/     独立网关进程
+src/watchers/    fs / git / github / notion 事件源
+src/connectors/  GitHub / Notion / Obsidian / ima / 邮件
+src/agents/      organizer / analyzer / summarizer / syncer / notifier / health
+src/ui/          原生 HTML/CSS/JS 面板
+desktop/         桌面应用启动器、快捷方式安装、停止服务（当前可用方案）
+src-tauri/       Tauri 原生桌面壳（备选）
+inbox/           投放未整理内容
+data/            事件日志、状态、死信、确认队列、整理输出
+```
+
+## 启动
+
+### 方式一：桌面应用（推荐）
+1. 双击 `desktop/安装到桌面.vbs` —— 桌面出现 `RepoPulse` 快捷方式（只需一次）
+2. 以后双击桌面图标 —— 自动拉起服务 + 打开独立应用窗口
+3. 停止服务：双击 `desktop/停止服务.vbs`
+
+### 方式二：命令行
+```bash
+npm install
+npm run dev        # 同时启动核心服务(3000) + 独立网关(8787)
+npm run tauri      # Tauri 原生窗口（需先补 MSVC Build Tools）
+```
+
+- 面板：`http://127.0.0.1:3000`
+- 核心健康检查：`http://127.0.0.1:3000/health` → `{"status":"ok"}`
+- 网关健康检查：`http://127.0.0.1:8787/health` → `{"status":"ok","role":"gateway"}`
+- 网关状态：`http://127.0.0.1:8787/api/gateway/status`
+
+## 配置
+
+复制 `.env.example` 为 `.env` 后填入真实凭证，**不要提交 `.env`**。详见 `.env.example` 注释与 `config/*.yaml`。
+
+## 当前进度
+
+- [x] Phase 0 骨架：核心服务、独立网关、Tauri 壳、配置模板、面板空壳
+- [ ] Phase 1 事件层
+- [ ] Phase 2 规则与整理
+- [ ] Phase 2.5 并行调度
+- [ ] Phase 3 连接器
+- [ ] Phase 4 多模型路由
+- [ ] Phase 5 自动化与通知
+- [ ] Phase 6 面板完善
+- [ ] Phase 7 测试与文档

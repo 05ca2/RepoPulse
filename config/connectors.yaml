@@ -1,0 +1,29 @@
+# 外部连接器配置：Webhook 统一经独立网关进入，凭证只从 .env 读取
+github:
+  enabled: false
+  secretEnv: GITHUB_WEBHOOK_SECRET
+  tokenEnv: GITHUB_TOKEN
+  events: [push, pull_request, issues]
+  maxCommits: 20
+notion:
+  enabled: false
+  tokenEnv: NOTION_TOKEN
+  secretEnv: NOTION_WEBHOOK_SECRET
+  verificationTokenEnv: NOTION_VERIFICATION_TOKEN
+  apiVersion: 2025-09-03
+  events: [page.created, page.content_updated, page.properties_updated, comment.created]
+obsidian:
+  enabled: false
+  vaultPathEnv: OBSIDIAN_VAULT_PATH
+  apiKeyEnv: OBSIDIAN_API_KEY
+  apiBase: https://127.0.0.1:27124
+  writeWhitelist: [Inbox/, Research/]
+  forbiddenPaths: [.obsidian/]
+mail:
+  enabled: true
+  transportEnv: SMTP_URL
+  fromEnv: MAIL_FROM
+  toEnv: MAIL_TO
+ima:
+  enabled: false
+  mode: manual

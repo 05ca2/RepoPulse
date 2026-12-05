@@ -1,0 +1,18 @@
+# 模型供应商与档位配置，凭证只从 .env 读取
+defaultProfile: fast
+profiles:
+  fast:
+    provider: openai-compatible
+    baseURL: https://api.openai.com/v1
+    model: gpt-4o-mini
+    apiKeyEnv: OPENAI_API_KEY
+  strong:
+    provider: anthropic
+    baseURL: https://api.anthropic.com/v1
+    model: claude-sonnet-4-5
+    apiKeyEnv: ANTHROPIC_API_KEY
+  local:
+    provider: ollama
+    baseURL: http://127.0.0.1:11434
+    model: qwen2.5:7b
+    apiKeyEnv: ""

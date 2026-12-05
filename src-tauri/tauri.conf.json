@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "RepoPulse",
+  "version": "0.1.0",
+  "identifier": "com.repopulse.desktop",
+  "build": {
+    "beforeDevCommand": "",
+    "devUrl": "http://127.0.0.1:3000",
+    "beforeBuildCommand": "",
+    "frontendDist": "../src/ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "RepoPulse - 仓库实时监听平台",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 900,
+        "minHeight": 600,
+        "resizable": true
+      }
+    ],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["msi", "nsis"],
+    "icon": []
+  }
+}
