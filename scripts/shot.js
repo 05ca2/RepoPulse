@@ -126,14 +126,20 @@ async function main() {
   }, sessionId);
 
   // 注入会话 cookie（HttpOnly 也能通过 CDP 设置）
-  const token = pickToken();
-  await send("Network.setCookie", {
-    name: "rp_session",
-    value: token,
-    domain: "127.0.0.1",
-    path: "/",
-    httpOnly: true
-  }, sessionId);
+  // 第 6 个参数传 nocookie 时跳过注入，用于截登录页等未登录界面
+  const noCookie = process.argv[6] === "nocookie";
+  if (!noCookie) {
+    const token = pickToken();
+    await send("Network.setCookie", {
+      name: "rp_session",
+      value: token,
+      domain: "127.0.0.1",
+      path: "/",
+      httpOnly: true
+    }, sessionId);
+  } else {
+    await send("Network.clearBrowserCookies", {}, sessionId);
+  }
 
   const target = theme ? `${url}${url.includes("?") ? "&" : "?"}theme=${theme}` : url;
   await send("Page.navigate", { url: target }, sessionId);

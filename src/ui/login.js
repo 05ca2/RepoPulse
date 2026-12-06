@@ -65,11 +65,13 @@ loginForm.addEventListener("submit", async (event) => {
   clearMessage();
   const email = document.getElementById("login-email").value.trim();
   const password = document.getElementById("login-password").value;
+  // 勾选则 30 天免登录（服务端同步设置 cookie 有效期）；不勾则关掉浏览器即失效
+  const remember = document.getElementById("login-remember")?.checked ? 30 : 0;
   try {
     const res = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password, rememberDays: remember })
     });
     const data = await res.json();
     if (!data.ok) { showMessage(data.error || "登录失败", "error"); return; }

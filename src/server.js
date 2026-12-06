@@ -38,26 +38,32 @@ function requireLogin(ctx) {
 }
 
 // 设置会话 Cookie（HttpOnly 防止 XSS 窃取）
-function setSessionCookie(res, token) {
-  res.setHeader("Set-Cookie", COOKIE_NAME + "=" + encodeURIComponent(token) + "; Path=/; HttpOnly; SameSite=Lax");
+// maxAgeSec > 0 时写入 Max-Age，浏览器会持久保存，到期自动失效；否则为会话级 cookie（关闭浏览器即失效）
+function setSessionCookie(res, token, maxAgeSec = 0) {
+  let cookie = COOKIE_NAME + "=" + encodeURIComponent(token) + "; Path=/; HttpOnly; SameSite=Lax";
+  if (maxAgeSec > 0) {
+    cookie += "; Max-Age=" + Math.floor(maxAgeSec);
+    cookie += "; Expires=" + new Date(Date.now() + maxAgeSec * 1000).toUTCString();
+  }
+  res.setHeader("Set-Cookie", cookie);
 }
 
 // ===== 认证 API =====
 router.post("/api/auth/register", (ctx) => {
-  const { email, password, purpose } = ctx.body || {};
+  const { email, password, purpose, rememberDays } = ctx.body || {};
   const result = auth.register({ email, password, purpose });
   if (!result.ok) { ctx.json(ctx.res, 400, result); return; }
   // 注册成功后自动登录，创建会话
-  const session = auth.login(email, password);
-  setSessionCookie(ctx.res, session.token);
+  const session = auth.login(email, password, { rememberDays });
+  setSessionCookie(ctx.res, session.token, (session.rememberDays || 0) * 86400);
   ctx.json(ctx.res, 200, { ok: true, user: result.user, token: session.token });
 });
 
 router.post("/api/auth/login", (ctx) => {
-  const { email, password } = ctx.body || {};
-  const result = auth.login(email, password);
+  const { email, password, rememberDays } = ctx.body || {};
+  const result = auth.login(email, password, { rememberDays });
   if (!result.ok) { ctx.json(ctx.res, 401, result); return; }
-  setSessionCookie(ctx.res, result.token);
+  setSessionCookie(ctx.res, result.token, (result.rememberDays || 0) * 86400);
   ctx.json(ctx.res, 200, result);
 });
 

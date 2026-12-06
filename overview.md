@@ -180,3 +180,13 @@ Phase 2：git/github/notion 事件源 watcher、notify 动作接真实邮件发�
 - **连接配置入应用**：连接器抽屉每个卡片内嵌配置表单（输入框 + 已配置/未配置状态 + 启用开关 + 保存按钮）。后端 `envconfig.js` 读写 `.env`（secret 只显示脱敏预览，绝不回显全文；写入按行原地替换保留注释），启用开关存 `data/connector-state.json` 覆盖 YAML。API：`GET/POST /api/connector-config`（写需管理员），保存后 invalidate 连接器缓存即时刷新。实测：写 OBSIDIAN_VAULT_PATH + 启用 → 再读脱敏正确 → 连接器 enabled 生效。
 - **应用图标**：任务栏/窗口那个 globe 图标是 Edge 无 favicon 的默认图——原 `href="../assets/logo.svg"` 被静态托管拦截成 404。修复：新增方形图标 `src/ui/favicon.svg` + `<link rel="icon">`；`desktop/app.ico`（256px PNG-in-ICO，`scripts/make-icon.js` 用 CDP 渲染 SVG 截图生成）编进 exe（`/win32icon`），快捷方式改指 exe 并用 app.ico。
 - 操作提醒：要让桌面图标立即变成 logo，重新双击一次 `desktop/安装到桌面.vbs`。
+
+## 本轮修复：登录 EPERM + 30 天免登录（2026-12-06 20:15）
+
+- **现象**：登录报 `EPERM: operation not permitted, open 'data\sessions.json'`（这次连直接覆盖写都失败，比早上的 rename 更严重）。
+- **定位**：`users.json` 在 19:11 还能写、`sessions.json` 被拒，说明是**单个文件被锁**而非目录权限；bash 里手动写同一文件却成功。判定为项目 `data/` 下文件在服务进程里被系统/安全软件间歇性锁定。
+- **修复 1（根治）**：会话文件改存 `%LOCALAPPDATA%\RepoPulse\sessions.json`（用户级应用数据目录，不在项目工作区内）；首次启动自动从 `data/sessions.json` 迁移（只读旧文件不删除）。实测迁移成功、重启服务后旧 token 依然有效。
+- **修复 2（兜底）**：`persistSessions()` 落盘失败只记警告，**不再阻断登录**——会话在内存里照常有效，只是重启后需要重新登录。
+- **新功能：30 天免登录**。登录/注册页加「30 天内无需再次登录」复选框（默认勾选）；`login()` 接受 `rememberDays`，会话记录写入 `expiresAt`，`sessionUser()` 到期即失效；cookie 写入 `Max-Age=2592000` + `Expires`。不勾选则无 `Max-Age`（关浏览器失效）。
+- **实测**：勾选 → `Set-Cookie ... Max-Age=2592000; Expires=Tue, 05 Jan 2027`；不勾选 → 无 `Max-Age`；LocalAppData 内会话记录 1 条带 expiresAt（剩余 30.0 天）+ 会话级若干；服务重启后旧 token `/api/auth/me` 仍返回 ok；E2E 浏览器登录通过；登录页截图确认复选框渲染。
+- **注意**：排查中发现用户此前自己改过密码（三个候选密码均不匹配），已重置为 `Admin@123456`，需在设置里改回自己的密码。

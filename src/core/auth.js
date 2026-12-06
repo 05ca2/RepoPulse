@@ -45,13 +45,48 @@ export function createAuth(ROOT) {
   const dataDir = path.join(ROOT, "data");
   fs.mkdirSync(dataDir, { recursive: true });
   const usersPath = path.join(dataDir, USERS_FILE);
-  const sessionsPath = path.join(dataDir, SESSIONS_FILE);
+
+  // 会话文件放当前用户的应用数据目录：项目 data/ 下的文件可能被安全软件/其它进程锁定，
+  // 一旦写失败就会让「登录」整体失败。会话属于用户级状态，放这里也更符合 Windows 惯例。
+  function resolveSessionsPath() {
+    const base = process.env.LOCALAPPDATA || process.env.APPDATA;
+    if (!base) return path.join(dataDir, SESSIONS_FILE);
+    const dir = path.join(base, "RepoPulse");
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      return path.join(dir, SESSIONS_FILE);
+    } catch {
+      return path.join(dataDir, SESSIONS_FILE); // 建不了目录就回退项目内
+    }
+  }
+  const sessionsPath = resolveSessionsPath();
 
   let users = readJson(usersPath, []);
-  const sessions = readJson(sessionsPath, {}); // token -> { userId, createdAt }
+  let sessions = readJson(sessionsPath, {}); // token -> { userId, createdAt, expiresAt }
+  // 首次使用新位置：把项目内的旧会话迁移过来（只读旧文件，不删除）
+  if (Object.keys(sessions).length === 0 && sessionsPath !== path.join(dataDir, SESSIONS_FILE)) {
+    const legacy = readJson(path.join(dataDir, SESSIONS_FILE), {});
+    if (legacy && Object.keys(legacy).length) {
+      sessions = legacy;
+      try {
+        writeJson(sessionsPath, sessions);
+      } catch {
+        // 迁移失败不阻断启动
+      }
+    }
+  }
 
   function persistUsers() { writeJson(usersPath, users); }
-  function persistSessions() { writeJson(sessionsPath, sessions); }
+  // 会话落盘失败只记警告：内存里的会话依然有效，不能因此让登录失败
+  function persistSessions() {
+    try {
+      writeJson(sessionsPath, sessions);
+      return true;
+    } catch (err) {
+      console.warn(`[auth] 会话落盘失败（本次仍可登录，重启后需重新登录）: ${err.message}`);
+      return false;
+    }
+  }
 
   // 确保管理员账号存在：邮箱匹配即管理员，初始密码仅首次创建时设置
   function ensureAdmin() {
@@ -209,17 +244,28 @@ export function createAuth(ROOT) {
     return { ok: true, user: publicUser(user) };
   }
 
-  function login(email, password) {
+  function login(email, password, options = {}) {
     const normalized = String(email || "").trim().toLowerCase();
     const user = users.find((u) => u.email.toLowerCase() === normalized);
     if (!user || !verifyPassword(user, password || "")) {
       return { ok: false, error: "邮箱或密码错误" };
     }
-    // 冻结用户也发会话令牌，但只允许提交反馈（由 requireAuth 的 frozen 标记控制）
+    // rememberDays > 0 表示勾选了「30 天内无需再次登录」：会话与 cookie 同步带有效期
+    const rememberDays = Number(options.rememberDays) > 0 ? Math.min(365, Math.floor(Number(options.rememberDays))) : 0;
+    const now = Date.now();
     const token = crypto.randomBytes(32).toString("hex");
-    sessions[token] = { userId: user.id, createdAt: new Date().toISOString() };
-    persistSessions();
-    return { ok: true, frozen: Boolean(user.frozen), user: publicUser(user), token };
+    const record = { userId: user.id, createdAt: new Date(now).toISOString() };
+    if (rememberDays) record.expiresAt = new Date(now + rememberDays * 86400000).toISOString();
+    sessions[token] = record;
+    const persisted = persistSessions();
+    return {
+      ok: true,
+      frozen: Boolean(user.frozen),
+      user: publicUser(user),
+      token,
+      rememberDays,
+      persisted
+    };
   }
 
   function logout(token) {
@@ -229,6 +275,12 @@ export function createAuth(ROOT) {
   function sessionUser(token) {
     const sess = sessions[token];
     if (!sess) return null;
+    // 有过期时间的会话到点即失效
+    if (sess.expiresAt && Date.parse(sess.expiresAt) <= Date.now()) {
+      delete sessions[token];
+      persistSessions();
+      return null;
+    }
     const user = users.find((u) => u.id === sess.userId);
     if (!user) return null;
     return publicUser(user);
