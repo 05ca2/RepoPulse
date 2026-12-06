@@ -11,10 +11,11 @@ lnkPath = desktopDir & "\RepoPulse.lnk"
 
 Dim lnk
 Set lnk = shell.CreateShortcut(lnkPath)
-lnk.TargetPath = rootDir & "\desktop\RepoPulse.vbs"
+lnk.TargetPath = rootDir & "\desktop\RepoPulse.exe"
 lnk.WorkingDirectory = rootDir & "\desktop"
 lnk.Description = "RepoPulse 仓库实时监听平台"
-lnk.IconLocation = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe,0"
+' 图标用 RepoPulse 自己的图标（app.ico 已编进 exe，显式指定确保任务栏/快捷方式都显示 logo）
+lnk.IconLocation = rootDir & "\desktop\app.ico,0"
 lnk.Save
 
-MsgBox "桌面快捷方式已创建：" & vbCrLf & lnkPath & vbCrLf & vbCrLf & "以后双击桌面图标即可启动 RepoPulse。", 64, "RepoPulse 安装完成"
+MsgBox "桌面快捷方式已创建：" & vbCrLf & lnkPath & vbCrLf & vbCrLf & "以后双击桌面图标（RepoPulse logo）即可启动。", 64, "RepoPulse 安装完成"

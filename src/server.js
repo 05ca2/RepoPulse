@@ -13,6 +13,7 @@ import { createRuleEngine } from "./core/rules.js";
 import { checkHealth } from "./core/health.js";
 import { organizeFile } from "./core/organizer.js";
 import { listModelProfiles, resolveModelProfile } from "./core/models.js";
+import { describeEnvFields, writeEnvKeys, setConnectorEnabled } from "./core/envconfig.js";
 import { createWorkspaces } from "./core/workspaces.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -276,6 +277,44 @@ router.get("/api/queue/pending", (ctx) => {
 // 连接器状态列表（不返回任何密钥）
 router.get("/api/connectors", (ctx) => {
   ctx.json(ctx.res, 200, { connectors: listConnectorsCached(ROOT) });
+});
+
+// ===== 连接配置：应用内填写 .env 凭证 =====
+// 读取（登录可见）：返回字段的配置状态与脱敏预览，绝不回显 secret 全文
+router.get("/api/connector-config", (ctx) => {
+  const user = requireLogin(ctx);
+  if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
+  ctx.json(ctx.res, 200, { ok: true, ...describeEnvFields(ROOT) });
+});
+
+// 写入（仅管理员）：原地更新 .env 指定键，可选同时设置连接器启用开关
+router.post("/api/connector-config", (ctx) => {
+  const sess = requireAdmin(ctx);
+  if (!sess) { ctx.json(ctx.res, 403, { ok: false, error: "需要管理员权限" }); return; }
+
+  const updates = {};
+  const body = ctx.body || {};
+  if (body.fields && typeof body.fields === "object") {
+    for (const [key, value] of Object.entries(body.fields)) {
+      updates[key] = value; // 传了就更新（含清空为 ""）
+    }
+  }
+  let envResult = { ok: true, updated: [], added: [] };
+  if (Object.keys(updates).length) {
+    envResult = writeEnvKeys(ROOT, updates);
+    if (!envResult.ok) { ctx.json(ctx.res, 500, envResult); return; }
+  }
+
+  let enableResult = null;
+  if (body.enabled && typeof body.enabled === "object") {
+    for (const [id, value] of Object.entries(body.enabled)) {
+      enableResult = setConnectorEnabled(ROOT, id, value);
+      if (!enableResult.ok) { ctx.json(ctx.res, 500, enableResult); return; }
+    }
+  }
+
+  invalidateConnectorCache(); // 让连接器状态立即反映新配置
+  ctx.json(ctx.res, 200, { ok: true, env: envResult, enabled: enableResult });
 });
 
 // 连接仓库：用 gh CLI 打开浏览器认证（仅 GitHub）

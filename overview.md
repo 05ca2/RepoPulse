@@ -173,3 +173,10 @@ npm run tauri   # Tauri 原生窗口（需先补 MSVC 工具链）
 ## 下一步
 
 Phase 2：git/github/notion 事件源 watcher、notify 动作接真实邮件发送、定时类规则执行器。是否继续？
+
+## 本轮新增：弹窗层级 + 连接配置入应用 + 应用图标（2026-12-06 下午）
+
+- **弹窗层级**：`#ws-form-overlay` z-index 70（工作区视图是 60），「新建工作区」抽屉不再被遮住；截图验证叠层正确。
+- **连接配置入应用**：连接器抽屉每个卡片内嵌配置表单（输入框 + 已配置/未配置状态 + 启用开关 + 保存按钮）。后端 `envconfig.js` 读写 `.env`（secret 只显示脱敏预览，绝不回显全文；写入按行原地替换保留注释），启用开关存 `data/connector-state.json` 覆盖 YAML。API：`GET/POST /api/connector-config`（写需管理员），保存后 invalidate 连接器缓存即时刷新。实测：写 OBSIDIAN_VAULT_PATH + 启用 → 再读脱敏正确 → 连接器 enabled 生效。
+- **应用图标**：任务栏/窗口那个 globe 图标是 Edge 无 favicon 的默认图——原 `href="../assets/logo.svg"` 被静态托管拦截成 404。修复：新增方形图标 `src/ui/favicon.svg` + `<link rel="icon">`；`desktop/app.ico`（256px PNG-in-ICO，`scripts/make-icon.js` 用 CDP 渲染 SVG 截图生成）编进 exe（`/win32icon`），快捷方式改指 exe 并用 app.ico。
+- 操作提醒：要让桌面图标立即变成 logo，重新双击一次 `desktop/安装到桌面.vbs`。

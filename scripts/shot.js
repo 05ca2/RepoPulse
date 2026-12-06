@@ -137,7 +137,7 @@ async function main() {
 
   const target = theme ? `${url}${url.includes("?") ? "&" : "?"}theme=${theme}` : url;
   await send("Page.navigate", { url: target }, sessionId);
-  await sleep(3500); // 等首屏 fetch 与 WS 完成
+  await sleep(5000); // 等首屏 fetch 与 WS 完成
 
   // 诊断：读出健康卡片当前内容，确认是否被真实数据填充
   const probe = await send(

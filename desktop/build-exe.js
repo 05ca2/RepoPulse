@@ -26,6 +26,7 @@ const args = [
   "/nologo",
   "/target:winexe",
   "/optimize+",
+  "/win32icon:" + path.join(DESKTOP, "app.ico").replace(/\//g, "\\"),
   "/out:" + OUT.replace(/\//g, "\\"),
   "/r:" + systemDir + "\\System.dll",
   "/r:" + systemDir + "\\System.Core.dll",

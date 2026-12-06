@@ -328,6 +328,8 @@ h3.with-action .btn-mini { font-size: 11px; }
   background: rgba(15, 23, 42, 0.35);
   display: flex; justify-content: flex-end;
 }
+/* 工作区视图是全屏层(z-index 60)，从它内部弹出的抽屉必须更高，否则被盖住 */
+#ws-form-overlay { z-index: 70; }
 .settings-overlay[hidden] { display: none; }
 .settings-panel {
   width: 340px; height: 100%;
@@ -377,6 +379,37 @@ h3.with-action .btn-mini { font-size: 11px; }
 .connector-desc { font-size: 12px; color: var(--muted); margin: 4px 0 0; line-height: 1.4; }
 .connector-meta { font-size: 11px; color: var(--muted); margin: 6px 0 0; word-break: break-all; }
 .connector-actions { margin-top: 10px; display: flex; gap: 8px; }
+
+/* 连接配置表单（连接器卡片内嵌） */
+.cfg-form {
+  margin-top: 10px; padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.cfg-row { display: block; margin-bottom: 8px; }
+.cfg-label { display: block; font-size: 11px; color: var(--text); margin-bottom: 3px; }
+.cfg-label em { font-style: normal; font-size: 10px; }
+.cfg-ok { color: var(--ok); }
+.cfg-warn { color: var(--warn); }
+.cfg-input {
+  width: 100%; box-sizing: border-box; padding: 6px 9px; font-size: 12px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 5px; font-family: inherit;
+}
+.cfg-input:focus { outline: none; border-color: var(--accent); }
+.cfg-actions {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 8px; margin-top: 10px;
+}
+.cfg-actions .btn-sm {
+  flex: 0 0 auto; white-space: nowrap; padding: 5px 14px;
+}
+.cfg-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11px; color: var(--muted); cursor: pointer;
+}
+.cfg-toggle input { accent-color: var(--accent); }
+.cfg-message { margin-top: 8px; }
+
 .btn-sm {
   font-size: 12px; padding: 5px 12px; border-radius: 6px;
   border: 1px solid var(--border); background: var(--surface); color: var(--text);

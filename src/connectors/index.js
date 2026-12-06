@@ -4,6 +4,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import YAML from "yaml";
 import * as obsidian from "./obsidian.js";
+import { readConnectorState } from "../core/envconfig.js";
 
 const CONNECTOR_DEFS = [
   {
@@ -117,7 +118,12 @@ function probeIma(cfg) {
 // 汇总所有连接器状态（不返回任何密钥值）
 export function listConnectors(ROOT, env = process.env) {
   const cfg = loadConfig(ROOT);
+  const state = readConnectorState(ROOT); // 应用内「连接配置」的启用开关，优先于 YAML
   const obsCfg = obsidian.readConfig(cfg.obsidian, env);
+  // Obsidian 的 detail 文案含启用状态，需要把覆盖后的 enabled 传进探测
+  if (Object.prototype.hasOwnProperty.call(state, "obsidian")) {
+    obsCfg.enabled = Boolean(state.obsidian);
+  }
   const probes = {
     github: () => probeGithub(cfg, env),
     notion: () => probeNotion(cfg, env),
@@ -138,13 +144,19 @@ export function listConnectors(ROOT, env = process.env) {
 
   return CONNECTOR_DEFS.map((def) => {
     const probe = probes[def.id] ? probes[def.id]() : {};
+    // 应用内「连接配置」的启用开关（data/connector-state.json）优先于 YAML
+    const state = readConnectorState(ROOT);
+    const enabledOverride = Object.prototype.hasOwnProperty.call(state, def.id)
+      ? Boolean(state[def.id])
+      : undefined;
     return {
       id: def.id,
       name: def.name,
       description: def.description,
       icon: def.icon,
       color: def.color,
-      ...probe
+      ...probe,
+      enabled: enabledOverride !== undefined ? enabledOverride : probe.enabled
     };
   });
 }

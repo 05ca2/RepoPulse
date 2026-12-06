@@ -113,17 +113,33 @@ function escapeHtml(text) {
 async function loadConnectors() {
   connectorsList.innerHTML = "<p class='muted'>加载中...</p>";
   try {
-    const res = await fetch("/api/connectors");
+    const [res, cfgRes] = await Promise.all([
+      fetch("/api/connectors"),
+      fetch("/api/connector-config")
+    ]);
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
-    renderConnectors(data.connectors || []);
+    const cfg = cfgRes.ok ? await cfgRes.json() : { fields: [] };
+    renderConnectors(data.connectors || [], cfg.fields || []);
   } catch (err) {
     connectorsList.innerHTML = "<p class='muted'>加载失败：" + escapeHtml(err.message) + "</p>";
   }
 }
 
-function renderConnectors(list) {
+// 每个连接器卡片内嵌配置表单：直接在应用里填 .env 凭证 + 启用开关
+const CONNECTOR_GROUPS = {
+  obsidian: ["OBSIDIAN_VAULT_PATH", "OBSIDIAN_API_KEY"],
+  mail: ["SMTP_URL", "MAIL_FROM", "MAIL_TO"],
+  notion: ["NOTION_TOKEN", "NOTION_WEBHOOK_SECRET"],
+  github: ["GITHUB_TOKEN"],
+  ima: []
+};
+
+function renderConnectors(list, envFields) {
   connectorsList.innerHTML = "";
+  const fieldByKey = {};
+  for (const f of envFields) fieldByKey[f.key] = f;
+
   for (const c of list) {
     const card = document.createElement("div");
     card.className = "connector-card";
@@ -140,15 +156,33 @@ function renderConnectors(list) {
     if (c.webhookConfigured) meta += "Webhook 密钥已配置<br>";
     if (c.backup) meta += "备用邮件通道已配置<br>";
 
-    let action = "";
-    if (c.id === "github") {
-      action = online
-        ? "<button class='btn-sm' data-action='refresh'>刷新状态</button>"
-        : "<button class='btn-sm primary' data-action='connect'>连接仓库</button>";
-    } else if (c.id === "obsidian") {
-      action = "<button class='btn-sm' data-action='help'>配置说明</button>";
-    } else if (c.id === "notion" || c.id === "mail") {
-      action = "<button class='btn-sm' data-action='help'>配置说明</button>";
+    // 内嵌配置表单（该连接器对应的 env 字段）
+    const keys = CONNECTOR_GROUPS[c.id] || [];
+    let formHtml = "";
+    if (keys.length) {
+      formHtml = "<div class='cfg-form'>";
+      for (const key of keys) {
+        const f = fieldByKey[key];
+        if (!f) continue;
+        const valueAttr = f.configured && !f.secret ? " value='" + escapeHtml(f.preview) + "'" : "";
+        const hint = f.configured
+          ? (f.secret ? "已配置（" + escapeHtml(f.preview) + "）" : "已配置")
+          : "未配置";
+        formHtml +=
+          "<label class='cfg-row'>" +
+          "<span class='cfg-label'>" + escapeHtml(f.label) +
+          " <em class='" + (f.configured ? "cfg-ok" : "cfg-warn") + "'>" + hint + "</em></span>" +
+          "<input type='text' class='cfg-input' data-env-key='" + escapeHtml(f.key) + "'" +
+          " placeholder='" + escapeHtml(f.placeholder) + "'" + valueAttr + ">" +
+          "</label>";
+      }
+      formHtml +=
+        "<div class='cfg-actions'>" +
+        "<label class='cfg-toggle'><input type='checkbox' class='cfg-enabled' " + (c.enabled ? "checked" : "") + "> 启用此连接器</label>" +
+        "<button class='btn-sm primary' data-action='save-cfg' data-connector='" + escapeHtml(c.id) + "'>保存配置</button>" +
+        "</div>" +
+        "<div class='message cfg-message'></div>" +
+        "</div>";
     }
 
     card.innerHTML =
@@ -159,7 +193,7 @@ function renderConnectors(list) {
         "<p class='connector-desc'>" + escapeHtml(c.description) + "</p>" +
         "<p class='connector-desc'>" + escapeHtml(c.detail || "") + "</p>" +
         (meta ? "<p class='connector-meta'>" + meta + "</p>" : "") +
-        (action ? "<div class='connector-actions'>" + action + "</div>" : "") +
+        formHtml +
       "</div>";
 
     card.addEventListener("click", async (event) => {
@@ -168,21 +202,39 @@ function renderConnectors(list) {
       const act = btn.dataset.action;
       if (act === "refresh") {
         loadConnectors();
-      } else if (act === "connect") {
-        try {
-          const res = await fetch("/api/connectors/github/connect", { method: "POST" });
-          const data = await res.json();
-          alert(data.hint || "请在终端运行 gh auth login");
-        } catch (err) {
-          alert("连接失败：" + err.message);
+      } else if (act === "save-cfg") {
+        const form = btn.closest(".cfg-form");
+        const msg = form.querySelector(".cfg-message");
+        msg.className = "message cfg-message";
+        msg.textContent = "保存中...";
+        btn.disabled = true;
+        const fields = {};
+        for (const input of form.querySelectorAll(".cfg-input")) {
+          if (input.value.trim()) fields[input.dataset.envKey] = input.value.trim();
         }
-      } else if (act === "help") {
-        const helps = {
-          obsidian: "在项目根目录 .env 中配置：\nOBSIDIAN_VAULT_PATH=你的vault路径\nOBSIDIAN_API_KEY=Local REST API 的 key（可选，用于写回）\n并在 config/connectors.yaml 中把 obsidian.enabled 设为 true。\n写回仅允许 Inbox/ 与 Research/ 目录，禁止写 .obsidian/。",
-          notion: "在 .env 中配置 NOTION_TOKEN 与 NOTION_WEBHOOK_SECRET，在 config/connectors.yaml 把 notion.enabled 设为 true。Webhook 回调需公网 HTTPS（可用 cloudflared 隧道）。",
-          mail: "在 .env 中配置 SMTP_URL、MAIL_FROM、MAIL_TO；备用通道用 SMTP_URL_BACKUP、MAIL_TO_BACKUP。通知兜底顺序见 config/notify.yaml。"
-        };
-        alert(helps[c.id] || "详见 config/connectors.yaml 与 .env.example");
+        const enabled = {};
+        enabled[btn.dataset.connector] = form.querySelector(".cfg-enabled").checked;
+        try {
+          const res = await fetch("/api/connector-config", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ fields, enabled })
+          });
+          const data = await res.json();
+          if (data.ok) {
+            msg.className = "message ok cfg-message";
+            msg.textContent = "已保存，连接器状态已刷新";
+            setTimeout(() => loadConnectors(), 900);
+          } else {
+            msg.className = "message err cfg-message";
+            msg.textContent = data.error || "保存失败";
+          }
+        } catch (err) {
+          msg.className = "message err cfg-message";
+          msg.textContent = "网络异常：" + err.message;
+        } finally {
+          btn.disabled = false;
+        }
       }
     });
 
@@ -1222,4 +1274,10 @@ if (new URLSearchParams(location.search).get("view") === "workspaces") {
 if (urlPanel === "settings") {
   settingsOverlay.hidden = false;
   renderProfileSection();
+}
+
+// ?panel=ws-form：在工作区视图里打开新建抽屉，验证叠层顺序（调试用）
+if (urlPanel === "ws-form") {
+  openWorkspaceView();
+  wsFormOverlay.hidden = false;
 }
