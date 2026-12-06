@@ -26,6 +26,7 @@ data/workspaces.json
 data/connector-state.json
 data/avatars/
 data/probe.txt
+*.tmp
 *.log
 desktop/*.lnk
 desktop/_build/
