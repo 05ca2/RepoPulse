@@ -21,6 +21,7 @@ data/feedback.json
 data/*.png
 data/.shot-profile/
 data/rule-state.json
+data/probe.txt
 *.log
 desktop/*.lnk
 desktop/_build/
