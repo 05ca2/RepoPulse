@@ -14,9 +14,24 @@ function readJson(file, fallback) {
 }
 
 function writeJson(file, data) {
-  const tmp = file + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
-  fs.renameSync(tmp, file);
+  const text = JSON.stringify(data, null, 2);
+  try {
+    const tmp = file + ".tmp";
+    fs.writeFileSync(tmp, text, "utf8");
+    try {
+      fs.renameSync(tmp, file); // 原子替换（首选）
+    } catch {
+      // rename 覆盖可能被系统拒绝（EPERM），回退直接覆盖写入
+      fs.writeFileSync(file, text, "utf8");
+      try {
+        fs.unlinkSync(tmp);
+      } catch {
+        // 忽略
+      }
+    }
+  } catch {
+    fs.writeFileSync(file, text, "utf8");
+  }
 }
 
 export function createFeedbackStore(ROOT) {

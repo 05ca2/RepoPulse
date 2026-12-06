@@ -19,9 +19,26 @@ function readJson(file, fallback) {
 }
 
 function writeJson(file, data) {
-  const tmp = file + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
-  fs.renameSync(tmp, file);
+  const text = JSON.stringify(data, null, 2);
+  try {
+    const tmp = file + ".tmp";
+    fs.writeFileSync(tmp, text, "utf8");
+    try {
+      fs.renameSync(tmp, file); // 原子替换（首选）
+    } catch {
+      // rename 覆盖已存在文件可能被系统/安全策略拒绝（EPERM），
+      // 回退为直接覆盖写入：放弃原子性，保证登录等功能可用
+      fs.writeFileSync(file, text, "utf8");
+      try {
+        fs.unlinkSync(tmp); // 清理 tmp 残留，失败不影响主流程
+      } catch {
+        // 忽略
+      }
+    }
+  } catch {
+    // tmp 都写不了时最后兜底：直接写目标文件
+    fs.writeFileSync(file, text, "utf8");
+  }
 }
 
 export function createAuth(ROOT) {
