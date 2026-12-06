@@ -97,9 +97,82 @@ export function createAuth(ROOT) {
       email: u.email,
       role: u.role,
       frozen: Boolean(u.frozen),
+      displayName: u.displayName || "",
+      avatar: u.avatarExt ? `/api/avatars/${u.id}?v=${u.avatarMtime || 0}` : null,
       purpose: u.purpose || null,
       createdAt: u.createdAt
     };
+  }
+
+  // ===== 账户设置：改密码 / 昵称 / 头像 =====
+  function changePassword(userId, oldPassword, newPassword) {
+    const user = users.find((u) => u.id === userId);
+    if (!user) return { ok: false, error: "用户不存在" };
+    if (!verifyPassword(user, oldPassword || "")) {
+      return { ok: false, error: "当前密码不正确" };
+    }
+    if (!newPassword || String(newPassword).length < 8) {
+      return { ok: false, error: "新密码至少 8 位" };
+    }
+    if (verifyPassword(user, newPassword)) {
+      return { ok: false, error: "新密码不能与当前密码相同" };
+    }
+    const { hash, salt } = hashPassword(newPassword);
+    user.passwordHash = hash;
+    user.salt = salt;
+    persistUsers();
+    return { ok: true };
+  }
+
+  function updateProfile(userId, { displayName } = {}) {
+    const user = users.find((u) => u.id === userId);
+    if (!user) return { ok: false, error: "用户不存在" };
+    if (displayName !== undefined) {
+      const name = String(displayName).trim().slice(0, 30);
+      user.displayName = name;
+    }
+    persistUsers();
+    return { ok: true, user: publicUser(user) };
+  }
+
+  // 头像：前端 canvas 压缩后的 dataURL（png/jpeg/webp），落到 data/avatars/
+  const AVATAR_DIR = path.join(dataDir, "avatars");
+  const AVATAR_TYPES = { "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp" };
+  const AVATAR_MAX_BYTES = 400 * 1024; // 压缩后上限，防止 users.json 之外的磁盘膨胀
+
+  function saveAvatar(userId, dataUrl) {
+    const user = users.find((u) => u.id === userId);
+    if (!user) return { ok: false, error: "用户不存在" };
+    if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) {
+      return { ok: false, error: "图片格式不正确" };
+    }
+    const match = dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,(.+)$/);
+    if (!match) return { ok: false, error: "仅支持 PNG/JPG/WebP 图片" };
+    const ext = AVATAR_TYPES[match[1]];
+    let buffer;
+    try {
+      buffer = Buffer.from(match[2], "base64");
+    } catch {
+      return { ok: false, error: "图片数据无效" };
+    }
+    if (buffer.length > AVATAR_MAX_BYTES) {
+      return { ok: false, error: "图片过大（压缩后仍超 400KB）" };
+    }
+    fs.mkdirSync(AVATAR_DIR, { recursive: true });
+    // 覆盖写（不做 tmp+rename，见 writeJson 同因）；旧扩展名的文件可能残留，写入新 ext 即可
+    fs.writeFileSync(path.join(AVATAR_DIR, userId + ext), buffer);
+    user.avatarExt = ext;
+    user.avatarMtime = Date.now();
+    persistUsers();
+    return { ok: true, avatar: publicUser(user).avatar };
+  }
+
+  function avatarFile(userId) {
+    const user = users.find((u) => u.id === userId);
+    if (!user || !user.avatarExt) return null;
+    const file = path.join(AVATAR_DIR, userId + user.avatarExt);
+    if (!fs.existsSync(file)) return null;
+    return { file, ext: user.avatarExt };
   }
 
   function register({ email, password, purpose }) {
@@ -197,6 +270,7 @@ export function createAuth(ROOT) {
 
   return {
     register, login, logout, sessionUser, requireAuth,
-    listUsers, setFrozen, getUserById, ensureAdmin
+    listUsers, setFrozen, getUserById, ensureAdmin,
+    changePassword, updateProfile, saveAvatar, avatarFile
   };
 }

@@ -117,13 +117,13 @@ export function createEventBus(root) {
       console.error("[eventBus] 落盘失败:", err.message);
     }
 
-    // 分发订阅者（WebSocket 等），单个订阅者异常不影响其他
+    // 分发订阅者（WebSocket 等）；订阅者可能是 async，用 Promise 兜住避免 unhandled rejection
     for (const fn of listeners) {
-      try {
-        fn(evt);
-      } catch (err) {
-        console.error("[eventBus] 订阅者异常:", err.message);
-      }
+      Promise.resolve()
+        .then(() => fn(evt))
+        .catch((err) => {
+          console.error("[eventBus] 订阅者异常:", err.message);
+        });
     }
     return evt;
   }
@@ -141,11 +141,11 @@ export function createEventBus(root) {
       // 忽略
     }
     for (const fn of listeners) {
-      try {
-        fn({ type: "event.update", event: next });
-      } catch {
-        // 忽略
-      }
+      Promise.resolve()
+        .then(() => fn({ type: "event.update", event: next }))
+        .catch(() => {
+          // 忽略
+        });
     }
     return next;
   }

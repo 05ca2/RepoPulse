@@ -386,7 +386,8 @@ ruleFormSubmit.addEventListener("click", async () => {
         description: ruleDescInput.value.trim(),
         exts,
         maxGarbledScore: Number(ruleScoreInput.value),
-        action: ruleActionSelect.value
+        action: ruleActionSelect.value,
+        modelProfile: ruleModelSelect.value
       })
     });
     const data = await res.json();
@@ -613,7 +614,9 @@ setInterval(() => {
 if (openConnectorsByUrl) loadConnectors();
 
 // URL 参数 ?panel=rule-form 可默认打开新建规则抽屉，便于预览与调试
-if (new URLSearchParams(location.search).get("panel") === "rule-form") {
+// ?panel=settings 与 ?view=workspaces 在文件末尾处理（相关代码在其后声明，避免 TDZ）
+const urlPanel = new URLSearchParams(location.search).get("panel");
+if (urlPanel === "rule-form") {
   ruleFormOverlay.hidden = false;
 }
 
@@ -792,3 +795,431 @@ document.addEventListener("keydown", (event) => {
     adminOverlay.hidden = true;
   }
 });
+
+// ===== 账户设置：头像 / 昵称 / 改密码 =====
+const profileAvatarImg = document.getElementById("profile-avatar-img");
+const profileAvatarFallback = document.getElementById("profile-avatar-fallback");
+const avatarPickBtn = document.getElementById("avatar-pick-btn");
+const avatarFileInput = document.getElementById("avatar-file");
+const profileNameInput = document.getElementById("profile-name");
+const profileNameSave = document.getElementById("profile-name-save");
+const profileNameMessage = document.getElementById("profile-name-message");
+const pwdOldInput = document.getElementById("pwd-old");
+const pwdNewInput = document.getElementById("pwd-new");
+const pwdSaveBtn = document.getElementById("pwd-save");
+const pwdMessage = document.getElementById("pwd-message");
+
+function renderProfileAvatar() {
+  if (currentUser.avatar) {
+    profileAvatarImg.src = currentUser.avatar;
+    profileAvatarImg.hidden = false;
+    profileAvatarFallback.style.display = "none";
+  } else {
+    profileAvatarImg.hidden = true;
+    profileAvatarImg.removeAttribute("src");
+    profileAvatarFallback.style.display = "inline-flex";
+    profileAvatarFallback.textContent = (currentUser.displayName || currentUser.email[0] || "?").toUpperCase();
+  }
+}
+
+function renderProfileSection() {
+  renderProfileAvatar();
+  profileNameInput.value = currentUser.displayName || "";
+}
+
+// 设置抽屉打开时填充账户区
+settingsBtn.addEventListener("click", () => {
+  renderProfileSection();
+});
+
+avatarPickBtn.addEventListener("click", () => avatarFileInput.click());
+
+// 前端压缩：读图 → canvas 缩到 128px → PNG dataURL 上传
+avatarFileInput.addEventListener("change", () => {
+  const file = avatarFileInput.files?.[0];
+  avatarFileInput.value = ""; // 允许重复选择同一文件
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = async () => {
+      const size = 128;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const g = canvas.getContext("2d");
+      // 居中裁剪成方形再缩放
+      const side = Math.min(img.width, img.height);
+      g.drawImage(
+        img,
+        (img.width - side) / 2, (img.height - side) / 2, side, side,
+        0, 0, size, size
+      );
+      const dataUrl = canvas.toDataURL("image/png");
+      avatarPickBtn.disabled = true;
+      avatarPickBtn.textContent = "上传中";
+      try {
+        const res = await fetch("/api/auth/avatar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image: dataUrl })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          currentUser.avatar = data.avatar;
+          renderProfileAvatar();
+          // 顶栏用户头像同步刷新
+          updateUserChip();
+        } else {
+          alert("头像上传失败：" + (data.error || "未知错误"));
+        }
+      } catch (err) {
+        alert("头像上传异常：" + err.message);
+      } finally {
+        avatarPickBtn.disabled = false;
+        avatarPickBtn.textContent = "上传头像";
+      }
+    };
+    img.onerror = () => alert("图片读取失败");
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+profileNameSave.addEventListener("click", async () => {
+  profileNameMessage.className = "message";
+  profileNameMessage.textContent = "";
+  profileNameSave.disabled = true;
+  try {
+    const res = await fetch("/api/auth/profile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ displayName: profileNameInput.value.trim() })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      currentUser.displayName = data.user.displayName;
+      profileNameMessage.className = "message ok";
+      profileNameMessage.textContent = "已保存";
+      updateUserChip();
+      setTimeout(() => { profileNameMessage.textContent = ""; }, 2000);
+    } else {
+      profileNameMessage.className = "message err";
+      profileNameMessage.textContent = data.error || "保存失败";
+    }
+  } catch (err) {
+    profileNameMessage.className = "message err";
+    profileNameMessage.textContent = "网络异常：" + err.message;
+  } finally {
+    profileNameSave.disabled = false;
+  }
+});
+
+pwdSaveBtn.addEventListener("click", async () => {
+  pwdMessage.className = "message";
+  pwdMessage.textContent = "";
+  pwdSaveBtn.disabled = true;
+  try {
+    const res = await fetch("/api/auth/change-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ oldPassword: pwdOldInput.value, newPassword: pwdNewInput.value })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      pwdMessage.className = "message ok";
+      pwdMessage.textContent = "密码已修改，下次登录请用新密码";
+      pwdOldInput.value = "";
+      pwdNewInput.value = "";
+    } else {
+      pwdMessage.className = "message err";
+      pwdMessage.textContent = data.error || "修改失败";
+    }
+  } catch (err) {
+    pwdMessage.className = "message err";
+    pwdMessage.textContent = "网络异常：" + err.message;
+  } finally {
+    pwdSaveBtn.disabled = false;
+  }
+});
+
+// 顶栏用户 chip 同步昵称/头像
+function updateUserChip() {
+  const avatarEl = document.getElementById("user-avatar");
+  const emailEl = document.getElementById("user-email");
+  if (currentUser.avatar) {
+    avatarEl.style.backgroundImage = "url(" + currentUser.avatar + ")";
+    avatarEl.style.backgroundSize = "cover";
+    avatarEl.style.backgroundPosition = "center";
+    avatarEl.textContent = "";
+  } else {
+    avatarEl.style.backgroundImage = "";
+    avatarEl.textContent = (currentUser.displayName || currentUser.email[0] || "?").toUpperCase();
+  }
+  emailEl.textContent = currentUser.displayName ? currentUser.displayName + " · " + currentUser.email : currentUser.email;
+}
+updateUserChip();
+
+// ===== 规则表单：模型档位下拉 =====
+const ruleModelSelect = document.getElementById("rule-model");
+
+async function loadModelOptions() {
+  try {
+    const res = await fetch("/api/models");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.ok) return;
+    // 清空后重建（保留第一个「不用模型」选项）
+    ruleModelSelect.innerHTML = "<option value=\"\">不用模型 — 纯本地确定性整理</option>";
+    for (const p of data.profiles) {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = p.id + " · " + p.provider + " " + p.model + (p.available ? "" : "（key 未配置，创建后事件会标记失败）") + (p.default ? " · 默认" : "");
+      ruleModelSelect.appendChild(opt);
+    }
+  } catch {
+    // 下拉保持只有「不用模型」
+  }
+}
+loadModelOptions();
+ruleAddBtn.addEventListener("click", () => { loadModelOptions(); }); // 每次打开时刷新可用性
+
+// 规则创建提交体带 modelProfile
+// （在原提交逻辑中带上模型字段）
+
+// ===== 工作区视图 =====
+const wsView = document.getElementById("ws-view");
+const wsBtn = document.getElementById("workspaces-btn");
+const wsBackBtn = document.getElementById("ws-back-btn");
+const wsListEl = document.getElementById("ws-list");
+const wsDetailEl = document.getElementById("ws-detail");
+const wsAddBtn = document.getElementById("ws-add-btn");
+const wsFormOverlay = document.getElementById("ws-form-overlay");
+const wsFormClose = document.getElementById("ws-form-close");
+const wsFormSubmit = document.getElementById("ws-form-submit");
+const wsFormMessage = document.getElementById("ws-form-message");
+const wsNameInput = document.getElementById("ws-name");
+const wsDescInput = document.getElementById("ws-desc");
+const wsRepoInput = document.getElementById("ws-repo");
+
+let currentWsId = null;
+let wsCache = [];
+let rulesCache = [];
+
+function wsDetailPlaceholder() {
+  wsDetailEl.innerHTML =
+    "<section class='panel ws-detail-panel'><h2>选择一个工作区</h2>" +
+    "<p class='muted'>左侧选择或新建工作区，查看其中归类的自动化规则。</p></section>";
+}
+
+function openWorkspaceView() {
+  wsView.hidden = false;
+  loadWorkspaces();
+}
+
+wsBtn.addEventListener("click", openWorkspaceView);
+wsBackBtn.addEventListener("click", () => {
+  wsView.hidden = true;
+});
+
+async function loadWorkspaces() {
+  wsListEl.innerHTML = "<p class='muted'>加载中...</p>";
+  try {
+    const [wsRes, ruleRes] = await Promise.all([fetch("/api/workspaces"), fetch("/api/rules")]);
+    const wsData = await wsRes.json();
+    const ruleData = await ruleRes.json();
+    if (!wsData.ok) throw new Error(wsData.error || "加载失败");
+    wsCache = wsData.workspaces;
+    rulesCache = ruleData.ok ? ruleData.rules : [];
+
+    if (!wsCache.length) {
+      wsListEl.innerHTML = "<p class='muted small'>还没有工作区，点右上角「+ 新建」创建一个。</p>";
+      wsDetailPlaceholder();
+      return;
+    }
+    wsListEl.innerHTML = "";
+    for (const ws of wsCache) {
+      const btn = document.createElement("button");
+      btn.className = "ws-item" + (ws.id === currentWsId ? " active" : "");
+      btn.dataset.wsId = ws.id;
+      const repoBadge = ws.repoUrl ? " · 仓库已绑定" : "";
+      btn.innerHTML =
+        "<span class='ws-name'>" + escapeHtml(ws.name) + "</span>" +
+        "<span class='ws-meta'>" + ws.ruleIds.length + " 条自动化" + repoBadge + "</span>";
+      btn.addEventListener("click", () => {
+        currentWsId = ws.id;
+        renderWsList();
+        renderWsDetail(ws);
+      });
+      wsListEl.appendChild(btn);
+    }
+    // 保持当前选中，或自动选第一个
+    if (!currentWsId || !wsCache.some((w) => w.id === currentWsId)) {
+      currentWsId = wsCache[0].id;
+      renderWsList();
+      renderWsDetail(wsCache[0]);
+    }
+  } catch (err) {
+    wsListEl.innerHTML = "<p class='muted'>加载失败：" + escapeHtml(err.message) + "</p>";
+  }
+}
+
+function renderWsList() {
+  for (const btn of wsListEl.querySelectorAll(".ws-item")) {
+    btn.classList.toggle("active", btn.dataset.wsId === currentWsId);
+  }
+}
+
+function ruleById(id) {
+  return rulesCache.find((r) => r.id === id) || null;
+}
+
+function renderWsDetail(ws) {
+  const repoLink = ws.repoUrl
+    ? "<a class='ws-repo-link' href='" + escapeHtml(ws.repoUrl) + "' target='_blank' rel='noopener'>" + escapeHtml(ws.repoUrl) + "</a>"
+    : "<p class='muted small'>未绑定仓库地址。</p>";
+  const descLine = ws.description ? "<p class='muted'>" + escapeHtml(ws.description) + "</p>" : "";
+
+  const rows = ws.ruleIds.map((rid) => {
+    const rule = ruleById(rid);
+    const name = rule ? rule.name : rid + "（已删除）";
+    const actionChip = "<span class='ws-rule-chip'>" + escapeHtml(rule?.actionType || "?") + "</span>";
+    const modelChip = rule?.modelProfile ? "<span class='ws-rule-chip'>模型 " + escapeHtml(rule.modelProfile) + "</span>" : "";
+    const statusChip = rule ? "<span class='ws-rule-chip'>" + (rule.enabled ? "启用中" : "已停用") + "</span>" : "";
+    const del = "<button class='rule-del' data-ws-rule-del='" + escapeHtml(rid) + "' title='从工作区移出'>×</button>";
+    return "<div class='ws-rule-row'>" +
+      "<span class='ws-rule-name'>" + escapeHtml(name) + "</span>" +
+      actionChip + modelChip + statusChip + del +
+      "</div>";
+  }).join("");
+
+  const addable = rulesCache.filter((r) => !ws.ruleIds.includes(r.id));
+  const options = addable.map((r) =>
+    "<option value='" + escapeHtml(r.id) + "'>" + escapeHtml(r.name) + "（" + escapeHtml(r.actionType || r.kind) + "）</option>"
+  ).join("");
+
+  wsDetailEl.innerHTML =
+    "<section class='panel ws-detail-panel'>" +
+    "<div class='ws-detail-head'><h2>" + escapeHtml(ws.name) + "</h2>" +
+    "<button class='btn-mini' id='ws-del-btn'>删除工作区</button></div>" +
+    descLine + repoLink +
+    "<div class='ws-rules'><h3 style='margin:14px 0 4px;'>自动化规则（" + ws.ruleIds.length + "）</h3>" +
+    (rows || "<p class='muted'>还没有归类任何自动化规则。</p>") +
+    "</div>" +
+    "<div class='ws-add-rule-row'>" +
+    "<select id='ws-add-rule-select'>" +
+    (options ? options : "<option value=''>没有可加入的规则</option>") +
+    "</select>" +
+    "<button class='btn-mini primary' id='ws-add-rule-btn'>加入</button>" +
+    "</div>" +
+    "<p class='muted small' style='margin-top:10px;'>工作区只是规则的组织视图：移出/删除不会停用规则本身，规则仍在左侧「规则开关」中生效。</p>" +
+    "</section>";
+
+  // 从工作区移出规则
+  for (const btn of wsDetailEl.querySelectorAll("[data-ws-rule-del]")) {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try {
+        await fetch("/api/workspaces/" + encodeURIComponent(ws.id) + "/rules/" + encodeURIComponent(btn.dataset.wsRuleDel), { method: "DELETE" });
+        loadWorkspaces();
+      } catch (err) {
+        alert("移出失败：" + err.message);
+        btn.disabled = false;
+      }
+    });
+  }
+
+  // 加入规则
+  wsDetailEl.querySelector("#ws-add-rule-btn").addEventListener("click", async () => {
+    const sel = wsDetailEl.querySelector("#ws-add-rule-select");
+    if (!sel.value) return;
+    try {
+      const res = await fetch("/api/workspaces/" + encodeURIComponent(ws.id) + "/rules", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ruleId: sel.value })
+      });
+      const data = await res.json();
+      if (!data.ok) alert("加入失败：" + (data.error || "未知错误"));
+      loadWorkspaces();
+    } catch (err) {
+      alert("加入异常：" + err.message);
+    }
+  });
+
+  // 删除工作区
+  wsDetailEl.querySelector("#ws-del-btn").addEventListener("click", async () => {
+    if (!confirm("删除工作区「" + ws.name + "」？其中的规则不会被删除，只会失去归类。")) return;
+    try {
+      await fetch("/api/workspaces/" + encodeURIComponent(ws.id), { method: "DELETE" });
+      currentWsId = null;
+      wsDetailPlaceholder();
+      loadWorkspaces();
+    } catch (err) {
+      alert("删除失败：" + err.message);
+    }
+  });
+}
+
+wsAddBtn.addEventListener("click", () => {
+  wsFormMessage.className = "message";
+  wsFormMessage.textContent = "";
+  wsFormOverlay.hidden = false;
+});
+wsFormClose.addEventListener("click", () => { wsFormOverlay.hidden = true; });
+wsFormOverlay.addEventListener("click", (event) => {
+  if (event.target === wsFormOverlay) wsFormOverlay.hidden = true;
+});
+
+wsFormSubmit.addEventListener("click", async () => {
+  wsFormSubmit.disabled = true;
+  try {
+    const res = await fetch("/api/workspaces", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: wsNameInput.value.trim(),
+        description: wsDescInput.value.trim(),
+        repoUrl: wsRepoInput.value.trim()
+      })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      wsFormMessage.className = "message ok";
+      wsFormMessage.textContent = "已创建：" + data.workspace.name;
+      wsNameInput.value = "";
+      wsDescInput.value = "";
+      wsRepoInput.value = "";
+      currentWsId = data.workspace.id;
+      setTimeout(() => {
+        wsFormOverlay.hidden = true;
+        loadWorkspaces();
+      }, 600);
+    } else {
+      wsFormMessage.className = "message err";
+      wsFormMessage.textContent = data.error || "创建失败";
+    }
+  } catch (err) {
+    wsFormMessage.className = "message err";
+    wsFormMessage.textContent = "网络异常：" + err.message;
+  } finally {
+    wsFormSubmit.disabled = false;
+  }
+});
+
+// Escape 也能关工作区新建抽屉
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") wsFormOverlay.hidden = true;
+});
+
+
+// URL 参数 ?view=workspaces：直接进入工作区视图（放文件末尾，避免 TDZ）
+if (new URLSearchParams(location.search).get("view") === "workspaces") {
+  openWorkspaceView();
+}
+
+// URL 参数调试入口（放文件末尾避免 TDZ）：?panel=settings 打开设置抽屉
+if (urlPanel === "settings") {
+  settingsOverlay.hidden = false;
+  renderProfileSection();
+}

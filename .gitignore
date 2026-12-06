@@ -22,6 +22,8 @@ data/*.png
 data/.shot-profile/
 data/rule-state.json
 data/custom-rules.json
+data/workspaces.json
+data/avatars/
 data/probe.txt
 *.log
 desktop/*.lnk

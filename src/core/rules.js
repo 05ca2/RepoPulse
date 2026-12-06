@@ -104,6 +104,7 @@ export function createRuleEngine(root) {
       trigger,
       match,
       actionType,
+      modelProfile: rule.modelProfile || rule.action?.modelProfile || "",
       agent: rule.action?.agent || null
     };
   }
@@ -141,7 +142,7 @@ export function createRuleEngine(root) {
     return `user-${base || "rule"}-${suffix}`;
   }
 
-  function addCustom({ name, description, exts, maxGarbledScore, action }) {
+  function addCustom({ name, description, exts, maxGarbledScore, action, modelProfile }) {
     const cleanName = String(name || "").trim();
     if (!cleanName) return { ok: false, error: "规则名称不能为空" };
     if (cleanName.length > 40) return { ok: false, error: "规则名称过长（最多 40 字）" };
@@ -155,6 +156,9 @@ export function createRuleEngine(root) {
     const score = Number(maxGarbledScore);
     const cleanScore = Number.isFinite(score) ? Math.max(0, Math.min(1, score)) : 0.6;
 
+    // 模型档位：空/未传 = 不用模型（纯确定性）；传了则存档位 id，执行时再校验
+    const model = modelProfile ? String(modelProfile).trim().slice(0, 40) : "";
+
     // 重名提示（允许，但给出提示性错误避免混淆）
     if (customRules.some((r) => r.name === cleanName)) {
       return { ok: false, error: "已存在同名规则，换个名字吧" };
@@ -167,7 +171,8 @@ export function createRuleEngine(root) {
       createdAt: new Date().toISOString(),
       trigger: { source: "fs", type: "file.created", pathGlob: "inbox/**/*" },
       match: { exts: cleanExts, maxGarbledScore: cleanScore },
-      action: { type: action }
+      action: { type: action },
+      modelProfile: model
     };
     customRules.push(rule);
     writeJsonSafe(customPath, customRules);

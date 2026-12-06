@@ -235,6 +235,68 @@ h3.with-action .btn-mini { font-size: 11px; }
 .message.ok { color: var(--ok); font-size: 13px; margin-top: 10px; }
 .message.err { color: var(--err); font-size: 13px; margin-top: 10px; }
 
+/* ===== 账户设置区 ===== */
+.profile-row { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.avatar-wrap { position: relative; width: 56px; height: 56px; flex: 0 0 auto; }
+.profile-avatar {
+  width: 56px; height: 56px; border-radius: 50%; object-fit: cover;
+  border: 1px solid var(--border); display: block;
+}
+.avatar-actions p { margin: 4px 0 0; }
+
+/* ===== 工作区视图 ===== */
+.ws-view {
+  position: fixed; inset: 0; z-index: 60;
+  display: grid; grid-template-columns: 260px 1fr;
+  background: var(--surface);
+}
+.ws-view[hidden] { display: none; }
+.ws-sidebar {
+  display: flex; flex-direction: column;
+  padding: 16px 14px; gap: 10px;
+  border-right: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.ws-side-head { display: flex; align-items: center; justify-content: space-between; }
+.ws-side-head h2 { margin: 0; font-size: 16px; }
+.ws-list { flex: 1; overflow: auto; }
+.ws-item {
+  width: 100%; text-align: left; cursor: pointer;
+  padding: 10px 12px; margin-bottom: 8px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; font: inherit;
+}
+.ws-item:hover { border-color: var(--accent); }
+.ws-item.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.ws-item .ws-name { display: block; font-size: 14px; font-weight: 600; }
+.ws-item .ws-meta { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
+.btn-mini.primary {
+  color: #fff; background: var(--accent); border-color: var(--accent);
+}
+.btn-mini.primary:hover:not(:disabled) { color: #fff; filter: brightness(1.08); }
+.ws-detail { padding: 20px; overflow: auto; }
+.ws-detail-panel { padding: 20px 24px; }
+.ws-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.ws-detail-head h2 { margin: 0; }
+.ws-repo-link { color: var(--accent); font-size: 13px; word-break: break-all; }
+.ws-rules { margin-top: 14px; }
+.ws-rule-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 4px; border-bottom: 1px solid var(--border); font-size: 13px;
+}
+.ws-rule-row:last-child { border-bottom: none; }
+.ws-rule-row .ws-rule-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-rule-chip {
+  flex: 0 0 auto; font-size: 10px; padding: 2px 6px; border-radius: 3px;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+}
+.ws-add-rule-row { display: flex; gap: 8px; margin-top: 14px; }
+.ws-add-rule-row select {
+  flex: 1; padding: 8px 10px; background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px; font: inherit;
+}
+
+
 
 .health-item {
   display: grid; grid-template-columns: 10px 90px 1fr;

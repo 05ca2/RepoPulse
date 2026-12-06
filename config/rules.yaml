@@ -25,7 +25,6 @@ rules:
         value: 0.6
     action:
       agent: organizer
-      modelProfile: fast
       output:
         dir: data/organized
         format: markdown

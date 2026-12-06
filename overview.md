@@ -146,6 +146,30 @@ npm run tauri   # Tauri 原生窗口（需先补 MSVC 工具链）
 - **实测**：创建「CSV到货通知」（notify）→ 投 csv → 事件 `done + notified=true + rule=user-xxx`；创建「JSON整理」（organize）→ 投 json → 产出 `data/organized/2026-12-06/notes.md`；删除后列表清空；删内置规则被正确拒绝；截图确认抽屉表单与自定义徽标渲染正确。
 - 留了一条「CSV到货通知」自定义规则作为活示例。
 
+## 本轮新增：账户设置 + 模型接入 + 工作区（2026-12-06 下午）
+
+### 账户设置（设置抽屉「账户」区）
+- **改密码**：验证旧密码 + 新密码至少 8 位 + 不能与旧密码相同；端到端实测（错旧密码拒绝 → 改密 → 新密码登录 200 → 改回）。
+- **改昵称**：displayName 存 users.json，顶栏用户 chip 与头像占位字同步显示「昵称 · 邮箱」。
+- **上传头像**：前端 canvas 居中裁剪 + 缩放到 128px PNG dataURL 上传（限 400KB），后端落 `data/avatars/<userId>.png`；读取走 `/api/avatars/:id`（登录态）。实测上传/读取/顶栏同步都通过。
+
+### 规则接入模型
+- `src/core/models.js` 解析 `config/models.yaml` 三档位（fast/strong/local），`GET /api/models` 只返回档位 id/provider/model 名与 key 可用性（绝不返回 key）。
+- 规则表单加「接入模型」下拉；自定义规则存 `modelProfile`。
+- `organizeFile` 支持 LLM 增强：openai-compatible/ollama 走 `/chat/completions`，anthropic 走 `/v1/messages`；模型生成标题/摘要/标签/要点写入 frontmatter 与正文引用块；失败或超时（20s）回退确定性。配了模型但 key 缺失 → 事件明确标记失败不静默降级。
+- `eventBus` 订阅调用改为 Promise 兜底（执行器现在是 async）；`rules.yaml` 里 tidy-inbox 移除 `modelProfile: fast`，内置规则保持纯确定性可用。
+
+### 工作区
+- `src/core/workspaces.js`：CRUD + 规则归属（ruleIds 引用），存 `data/workspaces.json`（gitignore）。规则删除时 detachRule 清理引用；加入时校验规则真实存在。
+- API：GET/POST/PUT/DELETE `/api/workspaces`、POST/DELETE `/api/workspaces/:id/rules(/:ruleId)`。
+- **独立界面**：顶栏「工作区」按钮（文件夹图标）进入全屏视图——左栏工作区列表（+ 新建、显示规则数与仓库绑定徽标、返回主面板），右栏详情：名称/描述/仓库链接/规则列表（动作、模型、状态 chips + 移出按钮）/下拉加入规则/删除工作区（确认弹窗，说明规则不受影响）。
+- 已留一个真实示例工作区「GeoFront 开发」（绑定本仓库，含 tidy-inbox）。
+
+### 踩坑记录
+- URL 参数调试入口（?panel=settings / ?view=workspaces）引用了文件末尾才声明的 const → TDZ ReferenceError；统一移到文件末尾处理。
+- `eventBus.append` 的订阅者 try/catch 捕不到 async 回调的 rejection，改为 `Promise.resolve().then(fn).catch()`。
+- 内置 tidy-inbox 的 YAML 带 modelProfile: fast，执行器泛化后 key 缺失会导致整理全失败——内置规则一律纯确定性，模型增强仅限用户显式选择。
+
 ## 下一步
 
-Phase 2：接入真实模型做「改写/摘要/分类」（替换当前确定性整理器），git/github/notion 三个事件源 watcher，以及 notify 动作接真实邮件发送。是否继续？
+Phase 2：git/github/notion 事件源 watcher、notify 动作接真实邮件发送、定时类规则执行器。是否继续？

@@ -12,6 +12,8 @@ import { startWatcher } from "./core/watcher.js";
 import { createRuleEngine } from "./core/rules.js";
 import { checkHealth } from "./core/health.js";
 import { organizeFile } from "./core/organizer.js";
+import { listModelProfiles, resolveModelProfile } from "./core/models.js";
+import { createWorkspaces } from "./core/workspaces.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -27,6 +29,7 @@ const auth = createAuth(ROOT);
 const feedback = createFeedbackStore(ROOT);
 const bus = createEventBus(ROOT);
 const rules = createRuleEngine(ROOT);
+const workspaces = createWorkspaces(ROOT);
 
 // 通用登录校验：返回会话或 null（事件/规则/健康属于本地数据，需登录）
 function requireLogin(ctx) {
@@ -171,7 +174,8 @@ router.post("/api/rules", (ctx) => {
     description: ctx.body?.description,
     exts: ctx.body?.exts,
     maxGarbledScore: ctx.body?.maxGarbledScore,
-    action: ctx.body?.action
+    action: ctx.body?.action,
+    modelProfile: ctx.body?.modelProfile
   });
   ctx.json(ctx.res, result.ok ? 200 : 400, result);
 });
@@ -182,7 +186,57 @@ router.delete("/api/rules/:id", (ctx) => {
   if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
   if (user.frozen) { ctx.json(ctx.res, 403, { ok: false, error: "账户已冻结" }); return; }
   const result = rules.removeCustom(ctx.params.id);
+  if (result.ok) workspaces.detachRule(ctx.params.id); // 同步清理工作区引用
   ctx.json(ctx.res, result.ok ? 200 : 404, result);
+});
+
+// 模型档位列表（供规则配置选择；只返回名称与可用性，绝不返回 key）
+router.get("/api/models", (ctx) => {
+  const user = requireLogin(ctx);
+  if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
+  ctx.json(ctx.res, 200, { ok: true, profiles: listModelProfiles(ROOT) });
+});
+
+// ===== 账户设置：改密码 / 昵称 / 头像 =====
+router.post("/api/auth/change-password", (ctx) => {
+  const sess = auth.requireAuth(ctx);
+  if (!sess) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
+  if (sess.frozen) { ctx.json(ctx.res, 403, { ok: false, error: "账户已冻结" }); return; }
+  const result = auth.changePassword(sess.user.id, ctx.body?.oldPassword, ctx.body?.newPassword);
+  ctx.json(ctx.res, result.ok ? 200 : 400, result);
+});
+
+router.post("/api/auth/profile", (ctx) => {
+  const sess = auth.requireAuth(ctx);
+  if (!sess) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
+  if (sess.frozen) { ctx.json(ctx.res, 403, { ok: false, error: "账户已冻结" }); return; }
+  const result = auth.updateProfile(sess.user.id, { displayName: ctx.body?.displayName });
+  ctx.json(ctx.res, result.ok ? 200 : 400, result);
+});
+
+// 头像上传：body 是 JSON { image: dataURL }（前端 canvas 压缩后的小图）
+router.post("/api/auth/avatar", (ctx) => {
+  const sess = auth.requireAuth(ctx);
+  if (!sess) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
+  if (sess.frozen) { ctx.json(ctx.res, 403, { ok: false, error: "账户已冻结" }); return; }
+  const result = auth.saveAvatar(sess.user.id, ctx.body?.image);
+  ctx.json(ctx.res, result.ok ? 200 : 400, result);
+});
+
+// 头像读取（无需登录？头像属个人数据——要求登录，<img> 标签会带 cookie 自动生效）
+router.get("/api/avatars/:id", (ctx) => {
+  const user = requireLogin(ctx);
+  if (!user) { ctx.res.writeHead(404); ctx.res.end(); return; }
+  const found = auth.avatarFile(ctx.params.id);
+  if (!found) { ctx.res.writeHead(404); ctx.res.end(); return; }
+  const mime = { ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp" }[found.ext] || "application/octet-stream";
+  const data = fs.readFileSync(found.file);
+  ctx.res.writeHead(200, {
+    "Content-Type": mime,
+    "Content-Length": data.length,
+    "Cache-Control": "no-cache" // 头像更新后立即生效
+  });
+  ctx.res.end(data);
 });
 
 router.get("/api/health/status", async (ctx) => {
@@ -198,7 +252,11 @@ router.post("/api/events/:id/organize", async (ctx) => {
   if (user.frozen) { ctx.json(ctx.res, 403, { ok: false, error: "账户已冻结" }); return; }
   const evt = bus.recent(500).find((e) => e.id === ctx.params.id);
   if (!evt) { ctx.json(ctx.res, 404, { ok: false, error: "事件不存在" }); return; }
-  const result = organizeFile(ROOT, evt.path);
+  // 事件记录了命中规则，取该规则配置的模型档位（无则纯确定性整理）
+  const ruleId = evt.payload?.rule ? String(evt.payload.rule) : "";
+  const rule = ruleId ? rules.findRule(ruleId) : null;
+  const model = rule?.modelProfile ? resolveModelProfile(ROOT, rule.modelProfile) : null;
+  const result = await organizeFile(ROOT, evt.path, { model });
   if (result.ok) {
     bus.update(evt.id, { status: "done", payload: { ...evt.payload, output: result.outPath } });
   } else {
@@ -231,6 +289,64 @@ router.post("/api/connectors/:id/connect", (ctx) => {
     ok: true,
     hint: "请在终端运行 gh auth login 完成 GitHub 认证，然后刷新页面"
   });
+});
+
+// ===== 工作区：归类自动化规则 =====
+function requireWorkspaceUser(ctx) {
+  const user = requireLogin(ctx);
+  if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return null; }
+  if (user.frozen) { ctx.json(ctx.res, 403, { ok: false, error: "账户已冻结" }); return null; }
+  return user;
+}
+
+router.get("/api/workspaces", (ctx) => {
+  if (!requireWorkspaceUser(ctx)) return;
+  ctx.json(ctx.res, 200, { ok: true, workspaces: workspaces.list() });
+});
+
+router.post("/api/workspaces", (ctx) => {
+  if (!requireWorkspaceUser(ctx)) return;
+  const result = workspaces.create({
+    name: ctx.body?.name,
+    description: ctx.body?.description,
+    repoUrl: ctx.body?.repoUrl
+  });
+  ctx.json(ctx.res, result.ok ? 200 : 400, result);
+});
+
+router.put("/api/workspaces/:id", (ctx) => {
+  if (!requireWorkspaceUser(ctx)) return;
+  const result = workspaces.update(ctx.params.id, {
+    name: ctx.body?.name,
+    description: ctx.body?.description,
+    repoUrl: ctx.body?.repoUrl
+  });
+  ctx.json(ctx.res, result.ok ? 200 : (result.error === "工作区不存在" ? 404 : 400), result);
+});
+
+router.delete("/api/workspaces/:id", (ctx) => {
+  if (!requireWorkspaceUser(ctx)) return;
+  const result = workspaces.remove(ctx.params.id);
+  ctx.json(ctx.res, result.ok ? 200 : 404, result);
+});
+
+// 工作区内添加/移出自动化规则
+router.post("/api/workspaces/:id/rules", (ctx) => {
+  if (!requireWorkspaceUser(ctx)) return;
+  const ruleId = String(ctx.body?.ruleId || "");
+  // 校验规则真实存在，防止挂上幽灵引用
+  if (!ruleId || !rules.findRule(ruleId)) {
+    ctx.json(ctx.res, 400, { ok: false, error: "规则不存在" });
+    return;
+  }
+  const result = workspaces.addRule(ctx.params.id, ruleId);
+  ctx.json(ctx.res, result.ok ? 200 : 404, result);
+});
+
+router.delete("/api/workspaces/:id/rules/:ruleId", (ctx) => {
+  if (!requireWorkspaceUser(ctx)) return;
+  const result = workspaces.removeRule(ctx.params.id, ctx.params.ruleId);
+  ctx.json(ctx.res, result.ok ? 200 : 404, result);
 });
 
 // 网关内部转发入口（Phase 3 补齐验签与事件落盘）
@@ -290,11 +406,11 @@ setTimeout(() => {
   }
 }, 300);
 
-// 通用 fs 事件规则执行器：
+// 通用 fs 事件规则执行器（async，支持规则配置的模型增强）：
 // 遍历所有「启用中、触发器为 inbox 新文件」的规则（内置 tidy-inbox + 用户自建），
 // 按 match(exts/maxGarbledScore) 匹配事件后执行动作（organize / notify）。
 // 注意：eventBus.append 向订阅者传递的是「事件对象本身」，update 传递的是 {type:"event.update"}
-bus.subscribe((payload) => {
+bus.subscribe(async (payload) => {
   if (!payload || payload.type === "event.update") return; // 状态变更回传，跳过避免递归
   const evt = payload;
   if (evt.source !== "fs") return;
@@ -319,15 +435,30 @@ bus.subscribe((payload) => {
     if (!extsOk || !scoreOk) continue;
 
     if (rule.actionType === "organize" && !organized) {
-      const result = organizeFile(ROOT, evt.path);
+      const model = rule.modelProfile ? resolveModelProfile(ROOT, rule.modelProfile) : null;
+      if (rule.modelProfile && (!model || (!model.apiKey && model.provider !== "ollama"))) {
+        // 配了模型但 key 缺失：明确标记失败原因，而不是静默降级
+        bus.update(evt.id, {
+          status: "failed",
+          payload: { ...evt.payload, error: `模型档位 ${rule.modelProfile} 的 API key 未配置`, rule: rule.id }
+        });
+        console.log(`[rule:${rule.id}] 跳过 ${evt.path}: 模型 key 缺失`);
+        continue;
+      }
+      const result = await organizeFile(ROOT, evt.path, { model });
       if (result.ok) {
         organized = true;
         bus.update(evt.id, {
           status: "done",
           notify: "success",
-          payload: { ...evt.payload, output: result.outPath, rule: rule.id }
+          payload: {
+            ...evt.payload,
+            output: result.outPath,
+            rule: rule.id,
+            enhanced: result.enhanced ? rule.modelProfile : undefined
+          }
         });
-        console.log(`[rule:${rule.id}] ${evt.path} -> ${result.outPath}`);
+        console.log(`[rule:${rule.id}] ${evt.path} -> ${result.outPath}${result.enhanced ? " (模型增强)" : ""}`);
       } else {
         bus.update(evt.id, {
           status: "failed",

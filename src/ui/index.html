@@ -55,6 +55,11 @@
         <path d="M16 17l5-5-5-5M21 12H9"></path>
       </svg>
     </button>
+    <button class="btn-icon" id="workspaces-btn" title="工作区" aria-label="工作区">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+      </svg>
+    </button>
     <button class="btn-icon" id="connectors-btn" title="连接器" aria-label="连接器">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
@@ -230,8 +235,60 @@
             <option value="notify">仅标记通知（邮件通道接入后自动发信）</option>
           </select>
         </div>
+        <div class="field">
+          <label for="rule-model">接入模型（整理动作可用）</label>
+          <select id="rule-model">
+            <option value="">不用模型 — 纯本地确定性整理</option>
+          </select>
+          <p class="muted small" id="rule-model-hint">选择模型后，整理时由模型生成标题/摘要/标签；模型不可用或 key 缺失时该事件标记失败。</p>
+        </div>
         <button class="btn-sm primary" id="rule-form-submit" style="width:100%;padding:10px;">创建规则</button>
         <div class="message" id="rule-form-message"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- 工作区视图（独立界面） -->
+  <div class="ws-view" id="ws-view" hidden>
+    <aside class="ws-sidebar">
+      <div class="ws-side-head">
+        <h2>工作区</h2>
+        <button class="btn-mini primary" id="ws-add-btn">+ 新建</button>
+      </div>
+      <div id="ws-list" class="ws-list"><p class="muted">加载中...</p></div>
+      <button class="btn-mini" id="ws-back-btn" style="margin-top:auto;">← 返回主面板</button>
+    </aside>
+    <main class="ws-detail" id="ws-detail">
+      <section class="panel ws-detail-panel">
+        <h2>选择一个工作区</h2>
+        <p class="muted">左侧选择或新建工作区，查看其中归类的自动化规则。</p>
+      </section>
+    </main>
+  </div>
+
+  <!-- 新建工作区抽屉 -->
+  <div class="settings-overlay" id="ws-form-overlay" hidden>
+    <aside class="settings-panel" role="dialog" aria-modal="true" aria-label="新建工作区">
+      <div class="settings-head">
+        <h2>新建工作区</h2>
+        <button class="btn-icon" id="ws-form-close" aria-label="关闭">×</button>
+      </div>
+      <div class="settings-body">
+        <p class="muted small">把相关的自动化规则归类到一起，可绑定一个仓库地址。</p>
+        <div class="field">
+          <label for="ws-name">工作区名称 <span class="req">*</span></label>
+          <input id="ws-name" type="text" maxlength="40" placeholder="例如：GeoFront 开发">
+        </div>
+        <div class="field">
+          <label for="ws-desc">描述（可选）</label>
+          <input id="ws-desc" type="text" maxlength="120" placeholder="这个工作区管什么">
+        </div>
+        <div class="field">
+          <label for="ws-repo">仓库地址（可选）</label>
+          <input id="ws-repo" type="text" placeholder="https://github.com/user/repo">
+        </div>
+        <button class="btn-sm primary" id="ws-form-submit" style="width:100%;padding:10px;">创建工作区</button>
+        <div class="message" id="ws-form-message"></div>
       </div>
     </aside>
   </div>
@@ -263,9 +320,36 @@
           </div>
         </section>
         <section class="settings-section">
+          <h3>账户</h3>
+          <div class="profile-row">
+            <div class="avatar-wrap">
+              <img id="profile-avatar-img" class="profile-avatar" alt="头像" hidden>
+              <span id="profile-avatar-fallback" class="user-avatar" style="display:inline-flex;">?</span>
+            </div>
+            <div class="avatar-actions">
+              <button class="btn-mini" id="avatar-pick-btn">上传头像</button>
+              <input type="file" id="avatar-file" accept="image/png,image/jpeg,image/webp" hidden>
+              <p class="muted small">支持 PNG/JPG/WebP，自动压缩到 128px</p>
+            </div>
+          </div>
+          <div class="field">
+            <label for="profile-name">昵称（展示名，留空则显示邮箱）</label>
+            <input id="profile-name" type="text" maxlength="30" placeholder="你的昵称">
+            <button class="btn-mini" id="profile-name-save" style="margin-top:6px;">保存昵称</button>
+            <div class="message" id="profile-name-message"></div>
+          </div>
+          <div class="field">
+            <label>修改密码</label>
+            <input id="pwd-old" type="password" autocomplete="current-password" placeholder="当前密码" style="width:100%;box-sizing:border-box;padding:9px 10px;background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:6px;font:inherit;margin-bottom:8px;">
+            <input id="pwd-new" type="password" autocomplete="new-password" placeholder="新密码（至少 8 位）" style="width:100%;box-sizing:border-box;padding:9px 10px;background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:6px;font:inherit;">
+            <button class="btn-mini" id="pwd-save" style="margin-top:8px;">修改密码</button>
+            <div class="message" id="pwd-message"></div>
+          </div>
+        </section>
+        <section class="settings-section">
           <h3>关于</h3>
           <p class="muted small">RepoPulse — 仓库实时监听与多智能体自动化平台</p>
-          <p class="muted small">版本号 0.1.0 · 开源仓库见 README</p>
+          <p class="muted small" id="about-version">版本号 0.2.0 · 开源仓库见 README</p>
         </section>
       </div>
     </aside>
