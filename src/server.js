@@ -161,6 +161,30 @@ router.post("/api/rules/:id/toggle", (ctx) => {
   ctx.json(ctx.res, result.ok ? 200 : 404, result);
 });
 
+// 创建自定义自动化规则（应用内「新建规则」表单提交到这里）
+router.post("/api/rules", (ctx) => {
+  const user = requireLogin(ctx);
+  if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
+  if (user.frozen) { ctx.json(ctx.res, 403, { ok: false, error: "账户已冻结" }); return; }
+  const result = rules.addCustom({
+    name: ctx.body?.name,
+    description: ctx.body?.description,
+    exts: ctx.body?.exts,
+    maxGarbledScore: ctx.body?.maxGarbledScore,
+    action: ctx.body?.action
+  });
+  ctx.json(ctx.res, result.ok ? 200 : 400, result);
+});
+
+// 删除自定义自动化规则（内置规则不可删，只能停用）
+router.delete("/api/rules/:id", (ctx) => {
+  const user = requireLogin(ctx);
+  if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
+  if (user.frozen) { ctx.json(ctx.res, 403, { ok: false, error: "账户已冻结" }); return; }
+  const result = rules.removeCustom(ctx.params.id);
+  ctx.json(ctx.res, result.ok ? 200 : 404, result);
+});
+
 router.get("/api/health/status", async (ctx) => {
   const user = requireLogin(ctx);
   if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
@@ -266,29 +290,62 @@ setTimeout(() => {
   }
 }, 300);
 
-// 自动整理：规则 tidy-inbox 启用时，新文件事件直接走确定性整理
+// 通用 fs 事件规则执行器：
+// 遍历所有「启用中、触发器为 inbox 新文件」的规则（内置 tidy-inbox + 用户自建），
+// 按 match(exts/maxGarbledScore) 匹配事件后执行动作（organize / notify）。
 // 注意：eventBus.append 向订阅者传递的是「事件对象本身」，update 传递的是 {type:"event.update"}
 bus.subscribe((payload) => {
   if (!payload || payload.type === "event.update") return; // 状态变更回传，跳过避免递归
   const evt = payload;
   if (evt.source !== "fs") return;
+  if (evt.type !== "file.created") return; // 当前执行器只处理新建文件
 
-  const tidyRule = rules.list().find((r) => r.id === "tidy-inbox");
-  if (!tidyRule || !tidyRule.enabled) return;
+  const ext = String(evt.payload?.ext || "").toLowerCase();
+  const score = Number(evt.payload?.garbledScore || 0);
 
-  // 命中条件：扩展名为文本类型，且乱码评分低于阈值
-  const ext = String(evt.payload?.ext || "");
-  const allowed = [".txt", ".tmp", ".md", ".log"];
-  if (!allowed.includes(ext)) return;
-  if (Number(evt.payload?.garbledScore || 0) > 0.6) return;
+  // 一条事件可被多条规则命中：整理类动作只跑第一条成功的，避免重复产出
+  let organized = false;
+  let notified = false;
 
-  const result = organizeFile(ROOT, evt.path);
-  if (result.ok) {
-    bus.update(evt.id, { status: "done", notify: "success", payload: { ...evt.payload, output: result.outPath } });
-    console.log(`[organizer] ${evt.path} -> ${result.outPath}`);
-  } else {
-    bus.update(evt.id, { status: "failed", notify: "failed", payload: { ...evt.payload, error: result.reason } });
-    console.log(`[organizer] 跳过 ${evt.path}: ${result.reason}`);
+  for (const rule of rules.list()) {
+    if (!rule.enabled) continue;
+    if (rule.kind !== "event") continue;
+    if (rule.trigger?.type !== "file.created") continue;
+    if (!rule.match && rule.actionType !== "organize" && rule.actionType !== "notify") continue;
+
+    // 匹配：扩展名（未配置则不限）+ 乱码分上限（未配置则不限）
+    const extsOk = !rule.match?.exts || rule.match.exts.includes(ext);
+    const scoreOk = typeof rule.match?.maxGarbledScore !== "number" || score <= rule.match.maxGarbledScore;
+    if (!extsOk || !scoreOk) continue;
+
+    if (rule.actionType === "organize" && !organized) {
+      const result = organizeFile(ROOT, evt.path);
+      if (result.ok) {
+        organized = true;
+        bus.update(evt.id, {
+          status: "done",
+          notify: "success",
+          payload: { ...evt.payload, output: result.outPath, rule: rule.id }
+        });
+        console.log(`[rule:${rule.id}] ${evt.path} -> ${result.outPath}`);
+      } else {
+        bus.update(evt.id, {
+          status: "failed",
+          notify: "failed",
+          payload: { ...evt.payload, error: result.reason, rule: rule.id }
+        });
+        console.log(`[rule:${rule.id}] 跳过 ${evt.path}: ${result.reason}`);
+      }
+    } else if (rule.actionType === "notify" && !notified) {
+      notified = true;
+      // notify 动作：标记已通知（面板可见 + 统计计数），邮件真实发送在通知通道接入后补
+      bus.update(evt.id, {
+        status: "done",
+        notify: "success",
+        payload: { ...evt.payload, notified: true, rule: rule.id }
+      });
+      console.log(`[rule:${rule.id}] ${evt.path} 已标记通知`);
+    }
   }
 });
 

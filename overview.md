@@ -134,6 +134,18 @@ npm run tauri   # Tauri 原生窗口（需先补 MSVC 工具链）
 - WebSocket：连上后投文件，依次收到 `event: pending` 与 `event.update: done` 两帧
 - 截图验证：浅色/深色两套主题下，统计、9 条规则开关、事件流、确认队列、4 项健康检测全部渲染正确
 
+## 本轮新增：应用内新建/删除自动化规则（2026-12-06）
+
+此前规则只能改 `config/rules.yaml`，现在面板上直接增删：
+
+- **新建**：规则面板「+ 新建」打开抽屉表单——名称、描述、触发文件类型多选（.txt/.md/.log/.csv/.json）、乱码分上限滑条、动作（整理为 markdown / 仅标记通知）。创建后立即可用。
+- **删除**：自定义规则带「自定义」徽标和 × 删除按钮（有确认弹窗）；内置规则受保护，只能停用不能删。
+- **存储**：自定义规则存 `data/custom-rules.json`（已 gitignore），内置规则仍来自 `config/rules.yaml`，启停状态在 `data/rule-state.json`——三个文件互不污染。
+- **执行引擎泛化**：server.js 里硬编码的 tidy-inbox 自动整理，改成通用执行器——遍历所有启用中的 `file.created` 触发规则，按 match（扩展名 + 乱码分）匹配后执行 organize/notify 动作；整理类动作一条事件只跑一次成功，避免重复产出。
+- **API**：`POST /api/rules`（校验重名/扩展名/动作/分数范围）、`DELETE /api/rules/:id`（内置规则返回明确错误）。
+- **实测**：创建「CSV到货通知」（notify）→ 投 csv → 事件 `done + notified=true + rule=user-xxx`；创建「JSON整理」（organize）→ 投 json → 产出 `data/organized/2026-12-06/notes.md`；删除后列表清空；删内置规则被正确拒绝；截图确认抽屉表单与自定义徽标渲染正确。
+- 留了一条「CSV到货通知」自定义规则作为活示例。
+
 ## 下一步
 
-Phase 2：接入真实模型做「改写/摘要/分类」（替换当前确定性整理器），以及 git/github/notion 三个事件源 watcher。是否继续？
+Phase 2：接入真实模型做「改写/摘要/分类」（替换当前确定性整理器），git/github/notion 三个事件源 watcher，以及 notify 动作接真实邮件发送。是否继续？

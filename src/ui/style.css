@@ -182,6 +182,60 @@ body {
 .rule-check:checked::after { transform: translateX(16px); }
 .rule-check:disabled { opacity: 0.6; cursor: default; }
 
+/* 规则项：名称 + 控件（删除按钮/开关）双列 */
+.rule-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rule-item .rule-name {
+  flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rule-item .rule-ctrls { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.rule-badge {
+  flex: 0 0 auto; font-size: 10px; line-height: 1; padding: 2px 5px;
+  border-radius: 3px; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.rule-del {
+  flex: 0 0 auto; width: 18px; height: 18px; padding: 0; line-height: 1;
+  font-size: 13px; cursor: pointer; color: var(--muted);
+  background: transparent; border: 1px solid var(--border); border-radius: 4px;
+}
+.rule-del:hover:not(:disabled) { color: var(--err); border-color: var(--err); }
+.rule-del:disabled { opacity: 0.5; cursor: default; }
+
+/* 面板标题带右侧操作按钮 */
+h3.with-action {
+  display: flex; align-items: center; justify-content: space-between;
+}
+h3.with-action .btn-mini { font-size: 11px; }
+
+/* 新建规则表单 */
+.field { margin-bottom: 14px; }
+.field > label { display: block; font-size: 13px; margin-bottom: 6px; color: var(--text); }
+.field .req { color: var(--err); }
+.field input[type="text"] {
+  width: 100%; box-sizing: border-box; padding: 9px 10px;
+  background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px; font: inherit;
+}
+.field input[type="text"]:focus { outline: none; border-color: var(--accent); }
+.ext-checks { display: flex; flex-wrap: wrap; gap: 8px; }
+.ext-checks label {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; padding: 5px 9px; cursor: pointer;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 5px;
+}
+.ext-checks input { accent-color: var(--accent); }
+.field input[type="range"] { width: 100%; accent-color: var(--accent); }
+.field select {
+  width: 100%; padding: 9px 10px; background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px; font: inherit;
+}
+.nowrap { white-space: nowrap; }
+.message.ok { color: var(--ok); font-size: 13px; margin-top: 10px; }
+.message.err { color: var(--err); font-size: 13px; margin-top: 10px; }
+
+
 .health-item {
   display: grid; grid-template-columns: 10px 90px 1fr;
   align-items: start; gap: 8px;

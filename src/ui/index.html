@@ -91,7 +91,10 @@
         </ul>
       </section>
       <section class="side-panel">
-        <h3>规则开关</h3>
+        <h3 class="with-action">
+          规则开关
+          <button class="btn-mini" id="rule-add-btn" title="新建自动化规则">+ 新建</button>
+        </h3>
         <div id="rule-toggles" class="toggles"><p class="muted">加载中...</p></div>
       </section>
     </aside>
@@ -185,6 +188,50 @@
         <div id="connectors-list" class="connectors-list">
           <p class="muted">加载中...</p>
         </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- 新建自动化规则抽屉 -->
+  <div class="settings-overlay" id="rule-form-overlay" hidden>
+    <aside class="settings-panel" role="dialog" aria-modal="true" aria-label="新建自动化规则">
+      <div class="settings-head">
+        <h2>新建自动化规则</h2>
+        <button class="btn-icon" id="rule-form-close" aria-label="关闭">×</button>
+      </div>
+      <div class="settings-body">
+        <p class="muted small">当 inbox 里出现符合条件的<span class="nowrap">新文件</span>时自动执行动作。规则保存在本地，不会改动开源配置。</p>
+        <div class="field">
+          <label for="rule-name">规则名称 <span class="req">*</span></label>
+          <input id="rule-name" type="text" maxlength="40" placeholder="例如：整理实验记录">
+        </div>
+        <div class="field">
+          <label for="rule-desc">描述（可选）</label>
+          <input id="rule-desc" type="text" maxlength="120" placeholder="这条规则做什么用">
+        </div>
+        <div class="field">
+          <label>触发文件类型 <span class="req">*</span></label>
+          <div class="ext-checks" id="rule-exts">
+            <label><input type="checkbox" value=".txt" checked> .txt</label>
+            <label><input type="checkbox" value=".md" checked> .md</label>
+            <label><input type="checkbox" value=".log"> .log</label>
+            <label><input type="checkbox" value=".csv"> .csv</label>
+            <label><input type="checkbox" value=".json"> .json</label>
+          </div>
+        </div>
+        <div class="field">
+          <label for="rule-score">乱码分上限：<strong id="rule-score-value">0.6</strong>（高于此值的文件不处理，留给人工确认）</label>
+          <input id="rule-score" type="range" min="0" max="1" step="0.1" value="0.6">
+        </div>
+        <div class="field">
+          <label for="rule-action">执行动作</label>
+          <select id="rule-action">
+            <option value="organize">整理为 markdown（存到 data/organized/）</option>
+            <option value="notify">仅标记通知（邮件通道接入后自动发信）</option>
+          </select>
+        </div>
+        <button class="btn-sm primary" id="rule-form-submit" style="width:100%;padding:10px;">创建规则</button>
+        <div class="message" id="rule-form-message"></div>
       </div>
     </aside>
   </div>

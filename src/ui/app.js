@@ -77,6 +77,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     settingsOverlay.hidden = true;
     document.getElementById("connectors-overlay").hidden = true;
+    document.getElementById("rule-form-overlay").hidden = true;
   }
 });
 
@@ -305,13 +306,17 @@ async function loadRules() {
 
     ruleToggles.innerHTML = "";
     for (const rule of data.rules) {
-      const item = document.createElement("label");
+      const item = document.createElement("div");
       item.className = "rule-item";
       item.title = rule.description || rule.id;
+      const badge = rule.custom ? "<span class='rule-badge'>自定义</span>" : "";
+      const del = rule.custom
+        ? "<button class='rule-del' data-rule-del='" + escapeHtml(rule.id) + "' title='删除规则'>×</button>"
+        : "";
       item.innerHTML =
-        "<span class='rule-name'></span>" +
-        "<input type='checkbox' class='rule-check' " + (rule.enabled ? "checked" : "") + ">";
-      item.querySelector(".rule-name").textContent = rule.id;
+        "<span class='rule-name'>" + escapeHtml(rule.name || rule.id) + badge + "</span>" +
+        "<span class='rule-ctrls'>" + del +
+        "<input type='checkbox' class='rule-check' " + (rule.enabled ? "checked" : "") + "></span>";
       item.querySelector(".rule-check").dataset.ruleId = rule.id;
       ruleToggles.appendChild(item);
     }
@@ -319,6 +324,92 @@ async function loadRules() {
     ruleToggles.innerHTML = "<p class='muted'>规则加载异常：" + escapeHtml(err.message) + "</p>";
   }
 }
+
+// 删除自定义规则（事件委托，避免每条规则单独绑定）
+ruleToggles.addEventListener("click", async (event) => {
+  const delBtn = event.target.closest("[data-rule-del]");
+  if (!delBtn) return;
+  const id = delBtn.dataset.ruleDel;
+  if (!confirm("确定删除这条自定义规则吗？（只是想停用的话请用开关，不用删除）")) return;
+  delBtn.disabled = true;
+  try {
+    const res = await fetch(`/api/rules/${encodeURIComponent(id)}`, { method: "DELETE" });
+    const data = await res.json();
+    if (!data.ok) alert("删除失败：" + (data.error || "未知错误"));
+    loadRules();
+  } catch (err) {
+    alert("删除异常：" + err.message);
+  }
+});
+
+// ===== 新建自动化规则 =====
+const ruleFormOverlay = document.getElementById("rule-form-overlay");
+const ruleAddBtn = document.getElementById("rule-add-btn");
+const ruleFormClose = document.getElementById("rule-form-close");
+const ruleFormSubmit = document.getElementById("rule-form-submit");
+const ruleFormMessage = document.getElementById("rule-form-message");
+const ruleNameInput = document.getElementById("rule-name");
+const ruleDescInput = document.getElementById("rule-desc");
+const ruleScoreInput = document.getElementById("rule-score");
+const ruleScoreValue = document.getElementById("rule-score-value");
+const ruleActionSelect = document.getElementById("rule-action");
+
+ruleAddBtn.addEventListener("click", () => {
+  ruleFormMessage.className = "message";
+  ruleFormMessage.textContent = "";
+  ruleFormOverlay.hidden = false;
+});
+ruleFormClose.addEventListener("click", () => {
+  ruleFormOverlay.hidden = true;
+});
+ruleFormOverlay.addEventListener("click", (event) => {
+  if (event.target === ruleFormOverlay) ruleFormOverlay.hidden = true;
+});
+
+ruleScoreInput.addEventListener("input", () => {
+  ruleScoreValue.textContent = ruleScoreInput.value;
+});
+
+ruleFormSubmit.addEventListener("click", async () => {
+  const name = ruleNameInput.value.trim();
+  const exts = [];
+  for (const cb of document.querySelectorAll("#rule-exts input:checked")) {
+    exts.push(cb.value);
+  }
+  ruleFormSubmit.disabled = true;
+  try {
+    const res = await fetch("/api/rules", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        description: ruleDescInput.value.trim(),
+        exts,
+        maxGarbledScore: Number(ruleScoreInput.value),
+        action: ruleActionSelect.value
+      })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      ruleFormMessage.className = "message ok";
+      ruleFormMessage.textContent = "已创建：" + data.rule.name;
+      ruleNameInput.value = "";
+      ruleDescInput.value = "";
+      setTimeout(() => {
+        ruleFormOverlay.hidden = true;
+        loadRules();
+      }, 800);
+    } else {
+      ruleFormMessage.className = "message err";
+      ruleFormMessage.textContent = data.error || "创建失败";
+    }
+  } catch (err) {
+    ruleFormMessage.className = "message err";
+    ruleFormMessage.textContent = "网络异常：" + err.message;
+  } finally {
+    ruleFormSubmit.disabled = false;
+  }
+});
 
 ruleToggles.addEventListener("change", async (event) => {
   const cb = event.target.closest(".rule-check");
@@ -520,6 +611,11 @@ setInterval(() => {
 }, 15000);
 
 if (openConnectorsByUrl) loadConnectors();
+
+// URL 参数 ?panel=rule-form 可默认打开新建规则抽屉，便于预览与调试
+if (new URLSearchParams(location.search).get("panel") === "rule-form") {
+  ruleFormOverlay.hidden = false;
+}
 
 // ===== 用户态显示 =====
 document.getElementById("user-avatar").textContent = (currentUser.email[0] || "?").toUpperCase();
