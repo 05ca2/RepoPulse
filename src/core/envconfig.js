@@ -29,6 +29,9 @@ function maskValue(value) {
   return "••••" + value.slice(-4);
 }
 
+// 供其它模块（模型档位等）复用的通用脱敏函数
+export const mask = maskValue;
+
 function parseEnv(text) {
   const map = new Map(); // key -> value（同 key 后出现的覆盖前面的）
   for (const line of text.split("\n")) {
@@ -104,6 +107,10 @@ export function writeEnvKeys(root, updates) {
 
   try {
     fs.writeFileSync(file, lines.join("\n"), "utf8"); // 直接覆盖写（不用 tmp+rename）
+    // 同步当前进程环境：用户改完 key 不用重启服务就能生效
+    for (const [key, value] of Object.entries(updates)) {
+      process.env[key] = String(value ?? "");
+    }
     return { ok: true, updated, added };
   } catch (err) {
     return { ok: false, error: `写入 .env 失败：${err.message}` };

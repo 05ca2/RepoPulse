@@ -347,6 +347,47 @@
             <div class="message" id="pwd-message"></div>
           </div>
         </section>
+        <section class="settings-section" id="settings-models-section">
+          <div class="model-sec-head">
+            <h3>模型档位</h3>
+            <button class="btn-mini primary" id="model-add-btn">+ 新增</button>
+          </div>
+          <p class="muted small">配置好的档位可在左侧每条自动化规则里单独选用。API Key 只存本地 .env，界面不显示全文。</p>
+          <div id="model-profiles-list" class="model-profiles-list"><p class="muted">加载中...</p></div>
+
+          <div id="model-form" class="model-form" hidden>
+            <div class="model-form-title" id="model-form-title">新增模型档位</div>
+            <div class="field">
+              <label for="mf-id">档位 ID <span class="req">*</span></label>
+              <input id="mf-id" type="text" maxlength="40" placeholder="例如 deepseek（小写字母/数字/连字符）">
+            </div>
+            <div class="field">
+              <label for="mf-provider">供应商 <span class="req">*</span></label>
+              <select id="mf-provider">
+                <option value="openai-compatible">OpenAI 兼容接口（OpenAI / DeepSeek / 通义等）</option>
+                <option value="anthropic">Anthropic（Claude）</option>
+                <option value="ollama">Ollama 本地模型</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="mf-baseurl">接口地址（baseURL）</label>
+              <input id="mf-baseurl" type="text" placeholder="https://api.openai.com/v1">
+            </div>
+            <div class="field">
+              <label for="mf-model">模型名 <span class="req">*</span></label>
+              <input id="mf-model" type="text" maxlength="80" placeholder="例如 gpt-4o-mini / deepseek-chat">
+            </div>
+            <div class="field">
+              <label for="mf-key">API Key（留空表示不改）</label>
+              <input id="mf-key" type="password" autocomplete="off" placeholder="sk-...；Ollama 可留空">
+            </div>
+            <div class="model-form-actions">
+              <button class="btn-mini primary" id="mf-save">保存</button>
+              <button class="btn-mini" id="mf-cancel">取消</button>
+            </div>
+            <div class="message" id="mf-message"></div>
+          </div>
+        </section>
         <section class="settings-section">
           <h3>关于</h3>
           <p class="muted small">RepoPulse — 仓库实时监听与多智能体自动化平台</p>

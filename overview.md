@@ -199,3 +199,12 @@ Phase 2：git/github/notion 事件源 watcher、notify 动作接真实邮件发�
 - **UI**：规则列表每条改成两行：上排名称/启停/删除，下排「模型」标签 + 档位下拉（选项带 model 名与「key 未配」提示），切换即时保存、失败回滚。
 - **执行器链路**：`bus.subscribe` 里的通用执行器本来就按 `rule.modelProfile` 取档位，覆盖层写入后自动生效——实测给 tidy-inbox 配 `fast`（无 key）后投文件，事件明确 `failed: 模型档位 fast 的 API key 未配置`，清回后恢复。
 - 模型 key 的输入入口是「连接器」抽屉里的模型卡片（写 `.env`），与规则下拉是两步：先填 key、再在规则上选档位。
+
+## 本轮新增：设置里管理可选模型档位（2026-12-08 晚）
+
+- 用户反馈：模型档位写死在 `config/models.yaml`，希望在设置里能配置可选模型。
+- **存储**：`data/model-profiles.json`（gitignore）。首次启动自动从 YAML 迁移（fast/strong/local 三条保留 builtin 标记与 API key 环境变量引用）；`modelStore.js` 提供 CRUD / setDefault / resolve。
+- **Key 统一**：档位只存 `apiKeyEnv` 引用，实际值写 `.env`（新档位自动分配 `MODELPROFILE_<ID>_KEY`），与连接器抽屉共用同一份；`writeEnvKeys` 写入后同步 `process.env`，无需重启即生效；**顺手修了服务启动不加载 .env 的老坑**（重启后 key 不再丢失）。
+- **API（管理员写）**：`GET/POST/PUT/DELETE /api/model-profiles`、`PUT /api/model-profiles/:id/default`；删除时检查规则引用，有规则在用则 409 拒绝并列出规则名。
+- **UI**：设置抽屉新增「模型档位」区——卡片列表（供应商/模型名/baseURL/key 状态/默认/内置标记）+ 新增/编辑表单（供应商预设自动填 baseURL）+ 设为默认/删除。保存后同步刷新规则模型下拉。
+- **实测**：迁移 3 条内置档位；新增 deepseek（key 写入专用变量、界面仅显示 `••••5678`、无明文泄漏）；规则可选到新档位、删除被引用档位被拒、设默认/编辑/清理全通过；重启后 key 状态与默认档位保持。

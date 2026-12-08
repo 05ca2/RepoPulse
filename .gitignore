@@ -23,6 +23,7 @@ data/.shot-profile/
 data/rule-state.json
 data/custom-rules.json
 data/rule-models.json
+data/model-profiles.json
 data/workspaces.json
 data/connector-state.json
 data/avatars/

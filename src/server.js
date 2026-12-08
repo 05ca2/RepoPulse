@@ -13,11 +13,32 @@ import { createRuleEngine } from "./core/rules.js";
 import { checkHealth } from "./core/health.js";
 import { organizeFile } from "./core/organizer.js";
 import { listModelProfiles, resolveModelProfile } from "./core/models.js";
+import {
+  listProfiles as listModelStore,
+  createProfile as createModelProfile,
+  updateProfile as updateModelProfile,
+  removeProfile as removeModelProfile,
+  setDefaultProfile
+} from "./core/modelStore.js";
 import { describeEnvFields, writeEnvKeys, setConnectorEnabled } from "./core/envconfig.js";
 import { createWorkspaces } from "./core/workspaces.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
+
+// 启动时把项目 .env 加载进 process.env（系统已有环境变量优先，不覆盖）。
+// 之前只在写入时同步内存、重启后丢失，导致界面填的 key 重启就失效。
+try {
+  const envText = fs.readFileSync(path.join(ROOT, ".env"), "utf8");
+  for (const line of envText.split("\n")) {
+    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+    if (!m || process.env[m[1]] !== undefined) continue;
+    process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
+} catch {
+  // .env 不存在没关系
+}
+
 const PORT = Number(process.env.CORE_PORT || 3000);
 
 // 运行时目录在首次启动即建好，后续 watcher 直接写入
@@ -202,6 +223,92 @@ router.get("/api/models", (ctx) => {
   const user = requireLogin(ctx);
   if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
   ctx.json(ctx.res, 200, { ok: true, profiles: listModelProfiles(ROOT) });
+});
+
+// ===== 设置里的模型管理（档位增删改写 + key 配置） =====
+// 读取（登录可见）：脱敏视图，不返回任何 key 明文
+router.get("/api/model-profiles", (ctx) => {
+  const user = requireLogin(ctx);
+  if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
+  const profiles = listModelStore(ROOT);
+  const defaultProfile = profiles.find((p) => p.default)?.id || "";
+  ctx.json(ctx.res, 200, { ok: true, profiles, defaultProfile });
+});
+
+// 新增档位：如果有 apiKey，自动分配环境变量名写入 .env，档位只存引用
+router.post("/api/model-profiles", (ctx) => {
+  const sess = requireAdmin(ctx);
+  if (!sess) { ctx.json(ctx.res, 403, { ok: false, error: "需要管理员权限" }); return; }
+  const b = ctx.body || {};
+  const cleanId = String(b.id || "").trim().toLowerCase();
+  if (!/^[a-z0-9_-]{1,40}$/.test(cleanId)) {
+    ctx.json(ctx.res, 400, { ok: false, error: "ID 只能用小写字母、数字、连字符、下划线" });
+    return;
+  }
+  const apiKeyEnv = "MODELPROFILE_" + cleanId.toUpperCase().replace(/[^A-Z0-9_]/g, "_") + "_KEY";
+  const key = String(b.apiKey || "").trim();
+  if (key) {
+    const envResult = writeEnvKeys(ROOT, { [apiKeyEnv]: key });
+    if (!envResult.ok) { ctx.json(ctx.res, 500, envResult); return; }
+  }
+  const result = createModelProfile(ROOT, {
+    id: cleanId,
+    provider: b.provider,
+    baseURL: b.baseURL,
+    model: b.model,
+    apiKeyEnv: key ? apiKeyEnv : ""
+  });
+  ctx.json(ctx.res, result.ok ? 200 : 400, result);
+});
+
+// 编辑档位（留空 apiKey 表示不修改 key；填了则覆盖 .env 里对应变量）
+router.put("/api/model-profiles/:id", (ctx) => {
+  const sess = requireAdmin(ctx);
+  if (!sess) { ctx.json(ctx.res, 403, { ok: false, error: "需要管理员权限" }); return; }
+  const b = ctx.body || {};
+  const existing = listModelStore(ROOT).find((p) => p.id === ctx.params.id);
+  if (!existing) { ctx.json(ctx.res, 404, { ok: false, error: "档位不存在" }); return; }
+
+  const key = String(b.apiKey || "").trim();
+  let apiKeyEnv = existing.apiKeyEnv;
+  if (key) {
+    // 老档位可能没有自己的变量（如 fast 用 OPENAI_API_KEY）：生成一个专用变量给新 key
+    if (!apiKeyEnv) {
+      apiKeyEnv = "MODELPROFILE_" + ctx.params.id.toUpperCase().replace(/[^A-Z0-9_]/g, "_") + "_KEY";
+    }
+    const envResult = writeEnvKeys(ROOT, { [apiKeyEnv]: key });
+    if (!envResult.ok) { ctx.json(ctx.res, 500, envResult); return; }
+  }
+  const result = updateModelProfile(ROOT, ctx.params.id, {
+    provider: b.provider,
+    baseURL: b.baseURL,
+    model: b.model,
+    apiKeyEnv
+  });
+  ctx.json(ctx.res, result.ok ? 200 : 400, result);
+});
+
+router.delete("/api/model-profiles/:id", (ctx) => {
+  const sess = requireAdmin(ctx);
+  if (!sess) { ctx.json(ctx.res, 403, { ok: false, error: "需要管理员权限" }); return; }
+  // 有规则正在用这个档位时拒绝删除，避免规则执行时找不到模型
+  const usedBy = rules.list().filter((r) => r.modelProfile === ctx.params.id).map((r) => r.name);
+  if (usedBy.length) {
+    ctx.json(ctx.res, 409, {
+      ok: false,
+      error: `有 ${usedBy.length} 条规则正在使用「${ctx.params.id}」：${usedBy.join("、")}。请先把它们改成其它模型再删除。`
+    });
+    return;
+  }
+  const result = removeModelProfile(ROOT, ctx.params.id);
+  ctx.json(ctx.res, result.ok ? 200 : 404, result);
+});
+
+router.put("/api/model-profiles/:id/default", (ctx) => {
+  const sess = requireAdmin(ctx);
+  if (!sess) { ctx.json(ctx.res, 403, { ok: false, error: "需要管理员权限" }); return; }
+  const result = setDefaultProfile(ROOT, ctx.params.id);
+  ctx.json(ctx.res, result.ok ? 200 : 404, result);
 });
 
 // 给单条规则设置模型（内置/自定义都支持）：档位必须真实存在，空串表示恢复默认

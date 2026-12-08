@@ -1341,3 +1341,173 @@ if (urlPanel === "ws-form") {
   openWorkspaceView();
   wsFormOverlay.hidden = false;
 }
+
+// ===== 设置里的模型档位管理 =====
+const modelListEl = document.getElementById("model-profiles-list");
+const modelFormEl = document.getElementById("model-form");
+const modelFormTitle = document.getElementById("model-form-title");
+const mfId = document.getElementById("mf-id");
+const mfProvider = document.getElementById("mf-provider");
+const mfBaseUrl = document.getElementById("mf-baseurl");
+const mfModel = document.getElementById("mf-model");
+const mfKey = document.getElementById("mf-key");
+const mfMessage = document.getElementById("mf-message");
+const mfSave = document.getElementById("mf-save");
+const mfCancel = document.getElementById("mf-cancel");
+const modelAddBtn = document.getElementById("model-add-btn");
+
+const PROVIDER_URLS = {
+  "openai-compatible": "https://api.openai.com/v1",
+  anthropic: "https://api.anthropic.com/v1",
+  ollama: "http://127.0.0.1:11434"
+};
+
+let modelProfiles = [];
+let editingModelId = null; // null=新增，否则为编辑中的档位 id
+
+async function loadModelProfiles() {
+  if (!modelListEl) return;
+  modelListEl.innerHTML = "<p class='muted'>加载中...</p>";
+  try {
+    const res = await fetch("/api/model-profiles");
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "加载失败");
+    modelProfiles = data.profiles || [];
+    if (!modelProfiles.length) {
+      modelListEl.innerHTML = "<p class='muted small'>还没有模型档位，点「+ 新增」配置一个。</p>";
+      return;
+    }
+    modelListEl.innerHTML = "";
+    for (const p of modelProfiles) {
+      const card = document.createElement("div");
+      card.className = "model-profile-card";
+      const keyText = p.needsKey
+        ? (p.keyConfigured ? "Key 已配置 " + escapeHtml(p.keyPreview) : "Key 未配置")
+        : "本地服务，无需 Key";
+      const keyClass = p.needsKey && !p.keyConfigured ? "cfg-warn" : "cfg-ok";
+      card.innerHTML =
+        "<div class='model-card-head'>" +
+          "<strong>" + escapeHtml(p.id) + "</strong>" +
+          (p.default ? "<span class='ws-rule-chip'>默认</span>" : "") +
+          (p.builtin ? "<span class='ws-rule-chip'>内置</span>" : "") +
+        "</div>" +
+        "<div class='model-card-detail'>" +
+          escapeHtml(p.provider) + " · " + escapeHtml(p.model || "(未设模型名)") +
+          (p.baseURL ? "<br><span class='muted small'>" + escapeHtml(p.baseURL) + "</span>" : "") +
+        "</div>" +
+        "<div class='model-card-key " + keyClass + "'>" + keyText + "</div>" +
+        "<div class='model-card-actions'>" +
+          "<button class='btn-mini' data-model-setdefault='" + escapeHtml(p.id) + "' " + (p.default ? "disabled" : "") + ">设为默认</button>" +
+          "<button class='btn-mini' data-model-edit='" + escapeHtml(p.id) + "'>编辑</button>" +
+          "<button class='btn-mini' data-model-delete='" + escapeHtml(p.id) + "'>删除</button>" +
+        "</div>";
+      modelListEl.appendChild(card);
+    }
+  } catch (err) {
+    modelListEl.innerHTML = "<p class='muted'>加载失败：" + escapeHtml(err.message) + "</p>";
+  }
+}
+
+function openModelForm(p) {
+  mfMessage.className = "message";
+  mfMessage.textContent = "";
+  editingModelId = p ? p.id : null;
+  modelFormTitle.textContent = p ? "编辑档位：" + p.id : "新增模型档位";
+  mfId.value = p ? p.id : "";
+  mfId.disabled = Boolean(p);
+  mfProvider.value = p ? p.provider : "openai-compatible";
+  mfBaseUrl.value = p ? p.baseURL : PROVIDER_URLS["openai-compatible"];
+  mfModel.value = p ? p.model : "";
+  mfKey.value = "";
+  modelFormEl.hidden = false;
+  if (p) mfModel.focus();
+  else mfId.focus();
+}
+
+modelAddBtn?.addEventListener("click", () => openModelForm(null));
+mfCancel?.addEventListener("click", () => { modelFormEl.hidden = true; });
+
+mfProvider?.addEventListener("change", () => {
+  if (!editingModelId) mfBaseUrl.value = PROVIDER_URLS[mfProvider.value] || "";
+});
+
+mfSave?.addEventListener("click", async () => {
+  mfSave.disabled = true;
+  mfMessage.className = "message";
+  mfMessage.textContent = "保存中...";
+  const payload = {
+    provider: mfProvider.value,
+    baseURL: mfBaseUrl.value.trim(),
+    model: mfModel.value.trim(),
+    apiKey: mfKey.value.trim()
+  };
+  const url = editingModelId ? "/api/model-profiles/" + encodeURIComponent(editingModelId) : "/api/model-profiles";
+  const method = editingModelId ? "PUT" : "POST";
+  if (!editingModelId) payload.id = mfId.value.trim();
+  try {
+    const res = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (data.ok) {
+      mfMessage.className = "message ok";
+      mfMessage.textContent = "已保存";
+      setTimeout(() => {
+        modelFormEl.hidden = true;
+        loadModelProfiles();
+        loadModelOptions(); // 同步刷新规则下拉里的档位
+      }, 600);
+    } else {
+      mfMessage.className = "message err";
+      mfMessage.textContent = data.error || "保存失败";
+    }
+  } catch (err) {
+    mfMessage.className = "message err";
+    mfMessage.textContent = "网络异常：" + err.message;
+  } finally {
+    mfSave.disabled = false;
+  }
+});
+
+modelListEl?.addEventListener("click", async (event) => {
+  const editBtn = event.target.closest("[data-model-edit]");
+  if (editBtn) {
+    const p = modelProfiles.find((x) => x.id === editBtn.dataset.modelEdit);
+    if (p) openModelForm(p);
+    return;
+  }
+  const setBtn = event.target.closest("[data-model-setdefault]");
+  if (setBtn) {
+    setBtn.disabled = true;
+    try {
+      await fetch("/api/model-profiles/" + encodeURIComponent(setBtn.dataset.modelSetdefault) + "/default", { method: "PUT" });
+      loadModelProfiles();
+    } catch (err) {
+      alert("设置默认失败：" + err.message);
+      setBtn.disabled = false;
+    }
+    return;
+  }
+  const delBtn = event.target.closest("[data-model-delete]");
+  if (delBtn) {
+    const id = delBtn.dataset.modelDelete;
+    if (!confirm("删除模型档位「" + id + "」？已有规则使用时会阻止删除。")) return;
+    delBtn.disabled = true;
+    try {
+      const res = await fetch("/api/model-profiles/" + encodeURIComponent(id), { method: "DELETE" });
+      const data = await res.json();
+      if (!data.ok) alert("删除失败：" + (data.error || "未知错误"));
+      loadModelProfiles();
+      loadModelOptions();
+    } catch (err) {
+      alert("删除异常：" + err.message);
+      delBtn.disabled = false;
+    }
+  }
+});
+
+// 打开设置时刷新模型列表（管理入口只在设置里）
+settingsBtn?.addEventListener("click", () => { loadModelProfiles(); });
+if (urlPanel === "settings") loadModelProfiles();
