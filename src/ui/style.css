@@ -203,6 +203,26 @@ body {
 .rule-del:hover:not(:disabled) { color: var(--err); border-color: var(--err); }
 .rule-del:disabled { opacity: 0.5; cursor: default; }
 
+/* 规则项两行布局：上排名称/开关，下排该规则专属的模型选择 */
+.rule-item-stacked { display: block; padding: 7px 0; }
+.rule-main-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rule-model-row {
+  display: flex; align-items: center; gap: 6px;
+  margin: 6px 0 0 2px;
+}
+.rule-model-label {
+  flex: 0 0 auto; font-size: 10px; color: var(--muted);
+  padding: 2px 4px; border: 1px solid var(--border); border-radius: 3px;
+}
+.rule-model-select {
+  flex: 1; min-width: 0; padding: 3px 5px; font-size: 11px;
+  background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 4px;
+  font-family: inherit; cursor: pointer;
+}
+.rule-model-select:focus { outline: none; border-color: var(--accent); }
+.rule-model-select:disabled { opacity: 0.55; cursor: default; }
+
 /* 面板标题带右侧操作按钮 */
 h3.with-action {
   display: flex; align-items: center; justify-content: space-between;

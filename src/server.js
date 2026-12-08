@@ -204,6 +204,20 @@ router.get("/api/models", (ctx) => {
   ctx.json(ctx.res, 200, { ok: true, profiles: listModelProfiles(ROOT) });
 });
 
+// 给单条规则设置模型（内置/自定义都支持）：档位必须真实存在，空串表示恢复默认
+router.post("/api/rules/:id/model", (ctx) => {
+  const user = requireLogin(ctx);
+  if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
+  if (user.frozen) { ctx.json(ctx.res, 403, { ok: false, error: "账户已冻结" }); return; }
+  const profile = String(ctx.body?.modelProfile || "").trim();
+  if (profile && !listModelProfiles(ROOT).some((p) => p.id === profile)) {
+    ctx.json(ctx.res, 400, { ok: false, error: "模型档位不存在" });
+    return;
+  }
+  const result = rules.setModelProfile(ctx.params.id, profile);
+  ctx.json(ctx.res, result.ok ? 200 : 404, result);
+});
+
 // ===== 账户设置：改密码 / 昵称 / 头像 =====
 router.post("/api/auth/change-password", (ctx) => {
   const sess = auth.requireAuth(ctx);

@@ -11,10 +11,14 @@ export function createRuleEngine(root) {
   const configPath = path.join(root, "config", "rules.yaml");
   const statePath = path.join(root, "data", "rule-state.json");
   const customPath = path.join(root, "data", "custom-rules.json");
+  // 规则级模型配置的覆盖层：内置规则来自只读 YAML，用户给每条规则选的模型存这里，
+  // 既不改开源配置，又能在每条规则的界面里直接切换。
+  const modelsPath = path.join(root, "data", "rule-models.json");
 
   let doc = { settings: {}, rules: [] };
   let state = {};
   let customRules = [];
+  let ruleModels = {};
 
   function readJson(file, fallback) {
     try {
@@ -59,9 +63,15 @@ export function createRuleEngine(root) {
     customRules = Array.isArray(raw) ? raw : [];
   }
 
+  function loadModels() {
+    const raw = readJson(modelsPath, {});
+    ruleModels = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  }
+
   function load() {
     loadState();
     loadCustom();
+    loadModels();
     try {
       const rawYaml = fs.readFileSync(configPath, "utf8");
       doc = YAML.parse(rawYaml) || {};
@@ -104,7 +114,10 @@ export function createRuleEngine(root) {
       trigger,
       match,
       actionType,
-      modelProfile: rule.modelProfile || rule.action?.modelProfile || "",
+      // 界面里为单条规则选的模型覆盖配置优先；空串表示用户显式选了「不用模型」
+      modelProfile: Object.prototype.hasOwnProperty.call(ruleModels, rule.id)
+        ? ruleModels[rule.id]
+        : (rule.modelProfile || rule.action?.modelProfile || ""),
       agent: rule.action?.agent || null
     };
   }
@@ -186,7 +199,21 @@ export function createRuleEngine(root) {
     writeJsonSafe(customPath, customRules);
     delete state[id];
     writeJsonSafe(statePath, state);
+    if (Object.prototype.hasOwnProperty.call(ruleModels, id)) {
+      delete ruleModels[id];
+      writeJsonSafe(modelsPath, ruleModels);
+    }
     return { ok: true, removed: removed.id };
+  }
+
+  // 给单条规则设置/清除模型档位（内置与自定义规则都支持，只写覆盖层）
+  function setModelProfile(id, profileId) {
+    if (!findRule(id)) return { ok: false, error: "规则不存在" };
+    const profile = String(profileId || "").trim().slice(0, 40);
+    if (profile) ruleModels[id] = profile;
+    else delete ruleModels[id]; // 空串=恢复默认（内置规则即不用模型）
+    writeJsonSafe(modelsPath, ruleModels);
+    return { ok: true, id, modelProfile: profile };
   }
 
   function settings() {
@@ -195,7 +222,7 @@ export function createRuleEngine(root) {
 
   return {
     list, toggle, settings, reload: load,
-    addCustom, removeCustom, findRule,
-    configPath, statePath, customPath
+    addCustom, removeCustom, findRule, setModelProfile,
+    configPath, statePath, customPath, modelsPath
   };
 }

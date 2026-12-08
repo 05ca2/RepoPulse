@@ -357,18 +357,49 @@ async function loadRules() {
     }
 
     ruleToggles.innerHTML = "";
+    // 规则与模型档位一起取，每条规则都能直接选模型（含内置规则）
+    let profiles = [];
+    try {
+      const mRes = await fetch("/api/models");
+      if (mRes.ok) {
+        const mData = await mRes.json();
+        if (mData.ok) profiles = mData.profiles || [];
+      }
+    } catch {
+      // 档位拉取失败时下拉只保留「不用模型」
+    }
+
     for (const rule of data.rules) {
       const item = document.createElement("div");
-      item.className = "rule-item";
+      item.className = "rule-item rule-item-stacked";
       item.title = rule.description || rule.id;
       const badge = rule.custom ? "<span class='rule-badge'>自定义</span>" : "";
       const del = rule.custom
         ? "<button class='rule-del' data-rule-del='" + escapeHtml(rule.id) + "' title='删除规则'>×</button>"
         : "";
+
+      let modelOpts = "<option value=''>不用模型（本地整理）</option>";
+      for (const p of profiles) {
+        const selected = rule.modelProfile === p.id ? " selected" : "";
+        const missing = p.available ? "" : "（key 未配）";
+        modelOpts +=
+          "<option value='" + escapeHtml(p.id) + "'" + selected + ">" +
+          escapeHtml(p.id) + " · " + escapeHtml(p.model) + missing +
+          "</option>";
+      }
+
       item.innerHTML =
-        "<span class='rule-name'>" + escapeHtml(rule.name || rule.id) + badge + "</span>" +
-        "<span class='rule-ctrls'>" + del +
-        "<input type='checkbox' class='rule-check' " + (rule.enabled ? "checked" : "") + "></span>";
+        "<div class='rule-main-row'>" +
+          "<span class='rule-name'>" + escapeHtml(rule.name || rule.id) + badge + "</span>" +
+          "<span class='rule-ctrls'>" + del +
+          "<input type='checkbox' class='rule-check' " + (rule.enabled ? "checked" : "") + "></span>" +
+        "</div>" +
+        "<div class='rule-model-row'>" +
+          "<span class='rule-model-label'>模型</span>" +
+          "<select class='rule-model-select' data-rule-model='" + escapeHtml(rule.id) +
+          "' data-previous='" + escapeHtml(rule.modelProfile || "") + "' title='为这条规则单独配置模型'>" +
+          modelOpts + "</select>" +
+        "</div>";
       item.querySelector(".rule-check").dataset.ruleId = rule.id;
       ruleToggles.appendChild(item);
     }
@@ -376,6 +407,35 @@ async function loadRules() {
     ruleToggles.innerHTML = "<p class='muted'>规则加载异常：" + escapeHtml(err.message) + "</p>";
   }
 }
+
+// 单条规则切换模型：即时保存到服务端覆盖层，失败回滚
+ruleToggles.addEventListener("change", async (event) => {
+  const sel = event.target.closest(".rule-model-select");
+  if (!sel) return;
+  const id = sel.dataset.ruleModel;
+  const profile = sel.value;
+  const previous = sel.dataset.previous ?? "";
+  sel.disabled = true;
+  try {
+    const res = await fetch(`/api/rules/${encodeURIComponent(id)}/model`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ modelProfile: profile })
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      sel.value = previous; // 失败回滚
+      alert("模型设置失败：" + (data.error || "未知错误"));
+    } else {
+      sel.dataset.previous = profile;
+    }
+  } catch (err) {
+    sel.value = previous;
+    alert("网络异常：" + err.message);
+  } finally {
+    sel.disabled = false;
+  }
+});
 
 // 删除自定义规则（事件委托，避免每条规则单独绑定）
 ruleToggles.addEventListener("click", async (event) => {

@@ -190,3 +190,12 @@ Phase 2：git/github/notion 事件源 watcher、notify 动作接真实邮件发�
 - **新功能：30 天免登录**。登录/注册页加「30 天内无需再次登录」复选框（默认勾选）；`login()` 接受 `rememberDays`，会话记录写入 `expiresAt`，`sessionUser()` 到期即失效；cookie 写入 `Max-Age=2592000` + `Expires`。不勾选则无 `Max-Age`（关浏览器失效）。
 - **实测**：勾选 → `Set-Cookie ... Max-Age=2592000; Expires=Tue, 05 Jan 2027`；不勾选 → 无 `Max-Age`；LocalAppData 内会话记录 1 条带 expiresAt（剩余 30.0 天）+ 会话级若干；服务重启后旧 token `/api/auth/me` 仍返回 ok；E2E 浏览器登录通过；登录页截图确认复选框渲染。
 - **注意**：排查中发现用户此前自己改过密码（三个候选密码均不匹配），已重置为 `Admin@123456`，需在设置里改回自己的密码。
+
+## 本轮新增：每条自动化规则单独配模型（2026-12-08）
+
+- 用户反馈：模型只能在新建规则时选一次，已有规则没有配置入口。
+- **覆盖层**：`data/rule-models.json`（gitignore）存 `{ruleId: profileId}`，`rules.js` 的 `normalize()` 优先取覆盖层，内置规则不改开源 YAML；空串表示显式「不用模型」。规则删除时自动清理覆盖项。
+- **API**：`POST /api/rules/:id/model` {modelProfile}——校验档位真实存在（取自 models.yaml），支持给内置/自定义规则设置或清除。
+- **UI**：规则列表每条改成两行：上排名称/启停/删除，下排「模型」标签 + 档位下拉（选项带 model 名与「key 未配」提示），切换即时保存、失败回滚。
+- **执行器链路**：`bus.subscribe` 里的通用执行器本来就按 `rule.modelProfile` 取档位，覆盖层写入后自动生效——实测给 tidy-inbox 配 `fast`（无 key）后投文件，事件明确 `failed: 模型档位 fast 的 API key 未配置`，清回后恢复。
+- 模型 key 的输入入口是「连接器」抽屉里的模型卡片（写 `.env`），与规则下拉是两步：先填 key、再在规则上选档位。
