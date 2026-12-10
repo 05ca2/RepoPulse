@@ -21,6 +21,26 @@ import {
   setDefaultProfile
 } from "./core/modelStore.js";
 import { describeEnvFields, writeEnvKeys, setConnectorEnabled } from "./core/envconfig.js";
+import { buildReadyEvent, enrichReadyEvent } from "./core/ruleAgent.js";
+
+// 规则就绪反馈：先立刻写本地就绪事件（界面马上可见），
+// 再在后台用该规则选的模型分析配置，成功后更新同一条事件。
+function emitRuleReady(rule, reason) {
+  const event = buildReadyEvent(ROOT, rule, reason);
+  bus.append(event);
+  if (!event.payload.analyzing) return; // 没配模型就不用后台分析
+  enrichReadyEvent(ROOT, rule, event)
+    .then((payload) => {
+      // 成功则写模型分析结果；失败（null）也要清掉「分析中」标记
+      bus.update(event.id, {
+        payload: payload || { ...event.payload, analyzing: false }
+      });
+    })
+    .catch((err) => {
+      console.warn("[ruleAgent] 模型分析失败，保留本地就绪说明:", err.message);
+      bus.update(event.id, { payload: { ...event.payload, analyzing: false } });
+    });
+}
 import { createWorkspaces } from "./core/workspaces.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -184,16 +204,21 @@ router.get("/api/rules", (ctx) => {
   ctx.json(ctx.res, 200, { ok: true, rules: rules.list(), settings: rules.settings() });
 });
 
-router.post("/api/rules/:id/toggle", (ctx) => {
+router.post("/api/rules/:id/toggle", async (ctx) => {
   const user = requireLogin(ctx);
   if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
   if (user.frozen) { ctx.json(ctx.res, 403, { ok: false, error: "账户已冻结" }); return; }
   const result = rules.toggle(ctx.params.id, ctx.body?.enabled !== false);
+  // 重新启用时写一条「就绪」事件：说明这条规则已经恢复工作
+  if (result.ok && ctx.body?.enabled !== false) {
+    const rule = rules.list().find((r) => r.id === ctx.params.id);
+    if (rule) emitRuleReady(rule, "enabled");
+  }
   ctx.json(ctx.res, result.ok ? 200 : 404, result);
 });
 
 // 创建自定义自动化规则（应用内「新建规则」表单提交到这里）
-router.post("/api/rules", (ctx) => {
+router.post("/api/rules", async (ctx) => {
   const user = requireLogin(ctx);
   if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
   if (user.frozen) { ctx.json(ctx.res, 403, { ok: false, error: "账户已冻结" }); return; }
@@ -205,6 +230,11 @@ router.post("/api/rules", (ctx) => {
     action: ctx.body?.action,
     modelProfile: ctx.body?.modelProfile
   });
+  // 规则保存后：用它选中的模型分析配置，往事件流写一条「已就绪，开始工作」
+  if (result.ok) {
+    const rule = rules.list().find((r) => r.id === result.rule.id);
+    if (rule) emitRuleReady(rule, "created");
+  }
   ctx.json(ctx.res, result.ok ? 200 : 400, result);
 });
 
@@ -312,7 +342,7 @@ router.put("/api/model-profiles/:id/default", (ctx) => {
 });
 
 // 给单条规则设置模型（内置/自定义都支持）：档位必须真实存在，空串表示恢复默认
-router.post("/api/rules/:id/model", (ctx) => {
+router.post("/api/rules/:id/model", async (ctx) => {
   const user = requireLogin(ctx);
   if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
   if (user.frozen) { ctx.json(ctx.res, 403, { ok: false, error: "账户已冻结" }); return; }
@@ -322,6 +352,11 @@ router.post("/api/rules/:id/model", (ctx) => {
     return;
   }
   const result = rules.setModelProfile(ctx.params.id, profile);
+  // 改完模型重新分析并报告就绪状态
+  if (result.ok) {
+    const rule = rules.list().find((r) => r.id === ctx.params.id);
+    if (rule) emitRuleReady(rule, "model-changed");
+  }
   ctx.json(ctx.res, result.ok ? 200 : 404, result);
 });
 

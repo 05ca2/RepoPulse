@@ -147,6 +147,32 @@ body {
 .event-row { grid-template-columns: 80px 150px 1fr 130px; align-items: center; }
 .event-row .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 
+/* 规则就绪卡片：创建/启用/改模型后事件流里出现的醒目反馈 */
+.event-ready {
+  display: block; padding: 12px 14px; margin: 6px 0 10px;
+  border: 1px solid var(--ok); border-left-width: 3px;
+  border-radius: 8px; background: color-mix(in srgb, var(--ok) 8%, transparent);
+  font-size: 13px;
+}
+.ready-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ready-dot {
+  width: 8px; height: 8px; border-radius: 50%; background: var(--ok);
+  flex: 0 0 auto;
+}
+.ready-head strong { color: var(--ok); }
+.ready-badge {
+  font-size: 10px; padding: 2px 6px; border-radius: 3px;
+  border: 1px solid var(--border); color: var(--muted);
+}
+.ready-body { margin: 8px 0 6px; line-height: 1.5; }
+.ready-caps { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.ready-caps span {
+  font-size: 11px; padding: 2px 7px; border-radius: 4px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  color: var(--muted);
+}
+.ready-foot { font-size: 11px; color: var(--muted); }
+
 .btn-mini {
   font: inherit; font-size: 11px; line-height: 1;
   padding: 4px 8px; cursor: pointer;

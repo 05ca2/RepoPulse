@@ -256,6 +256,38 @@ function renderEvent(evt) {
 
   let row = listEl.querySelector(`.event-row[data-id="${evt.id}"]`);
   const isNew = !row;
+
+  // 「规则就绪」事件：渲染成醒目的就绪卡片，明确告诉用户这条规则已开始工作
+  if (evt.type === "rule.ready" || evt.payload?.ready === true) {
+    const p = evt.payload || {};
+    const caps = Array.isArray(p.capabilities) ? p.capabilities : [];
+    const reasonText = p.reason === "created" ? "创建时就绪" : p.reason === "enabled" ? "重新启用" : "模型已切换";
+    const timeText = new Date(evt.ts || Date.now()).toLocaleTimeString("zh-CN", { hour12: false });
+    const html =
+      "<div class='ready-head'>" +
+        "<span class='ready-dot'></span>" +
+        "<strong>已就绪 · " + escapeHtml(p.ruleName || evt.path || "自动化") + "</strong>" +
+        "<span class='ready-badge'>" + (p.analyzing ? "模型分析中" : p.enhanced ? "模型已分析" : "本地分析") + "</span>" +
+      "</div>" +
+      "<div class='ready-body'>" + escapeHtml(p.summary || "规则已就绪，开始工作。") + "</div>" +
+      (caps.length ? "<div class='ready-caps'>" + caps.map((c) => "<span>" + escapeHtml(c) + "</span>").join("") + "</div>" : "") +
+      "<div class='ready-foot'>使用模型：" + escapeHtml(p.model || "本地分析") +
+        " · " + reasonText + " · " + timeText + "</div>";
+    if (isNew) {
+      row = document.createElement("div");
+      row.className = "event-row event-ready";
+      row.dataset.id = evt.id;
+      row.dataset.source = evt.source || "system";
+      row.innerHTML = html;
+      listEl.prepend(row);
+      if (typeof applySourceFilter === "function") applySourceFilter();
+    } else {
+      // 模型分析完成后同一条事件会带新 payload 过来——原地刷新
+      row.innerHTML = html;
+    }
+    return;
+  }
+
   if (isNew) {
     row = document.createElement("div");
     row.className = "event-row";

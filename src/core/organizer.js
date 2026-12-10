@@ -30,7 +30,8 @@ async function enhanceWithModel(text, model) {
     "title（8 字内标题）、summary（80 字内摘要）、tags（最多 3 个标签）、points（最多 3 条要点，每条 20 字内）。\n\n文本：\n" +
     text.slice(0, 4000);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  // 推理型模型（kimi-k3 等）可能要 20~30 秒，放宽超时
+  const timer = setTimeout(() => controller.abort(), 35000);
   try {
     let url;
     let headers = { "Content-Type": "application/json" };
@@ -41,7 +42,7 @@ async function enhanceWithModel(text, model) {
       headers["anthropic-version"] = "2023-06-01";
       body = JSON.stringify({
         model: model.model,
-        max_tokens: 500,
+        max_tokens: 1500,
         messages: [{ role: "user", content: prompt }]
       });
     } else {
@@ -50,8 +51,9 @@ async function enhanceWithModel(text, model) {
       if (model.apiKey) headers["Authorization"] = "Bearer " + model.apiKey;
       body = JSON.stringify({
         model: model.model,
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0.2
+        // 推理模型先思考再输出，token 太少会导致 content 为空
+        max_tokens: 1500,
+        messages: [{ role: "user", content: prompt }]
       });
     }
     const res = await fetch(url, { method: "POST", headers, body, signal: controller.signal });
