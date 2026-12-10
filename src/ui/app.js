@@ -389,19 +389,32 @@ async function loadRules() {
     }
 
     ruleToggles.innerHTML = "";
-    // 规则与模型档位一起取，每条规则都能直接选模型（含内置规则）
+    // 规则、模型档位、今日执行情况一起取
     let profiles = [];
+    let activity = {};
     try {
-      const mRes = await fetch("/api/models");
+      const [mRes, aRes] = await Promise.all([fetch("/api/models"), fetch("/api/rules/activity")]);
       if (mRes.ok) {
         const mData = await mRes.json();
         if (mData.ok) profiles = mData.profiles || [];
       }
+      if (aRes.ok) {
+        const aData = await aRes.json();
+        if (aData.ok) activity = aData.activity || {};
+      }
     } catch {
-      // 档位拉取失败时下拉只保留「不用模型」
+      // 拉取失败时降级显示
     }
 
     for (const rule of data.rules) {
+      const act = activity[rule.id] || { count: 0, done: 0, failed: 0, last: null };
+      const lastText = act.last
+        ? new Date(act.last).toLocaleTimeString("zh-CN", { hour12: false })
+        : "尚未执行";
+      const actText = act.count
+        ? `今日 ${act.count} 次 · 成功 ${act.done} 失败 ${act.failed} · 最后 ${lastText}`
+        : "今日未执行";
+      const actClass = act.failed > 0 ? "rule-activity warn" : act.count > 0 ? "rule-activity ok" : "rule-activity idle";
       const item = document.createElement("div");
       item.className = "rule-item rule-item-stacked";
       item.title = rule.description || rule.id;
@@ -431,6 +444,10 @@ async function loadRules() {
           "<select class='rule-model-select' data-rule-model='" + escapeHtml(rule.id) +
           "' data-previous='" + escapeHtml(rule.modelProfile || "") + "' title='为这条规则单独配置模型'>" +
           modelOpts + "</select>" +
+        "</div>" +
+        "<div class='rule-foot-row'>" +
+          "<span class='" + actClass + "' title='今日执行情况'>" + escapeHtml(actText) + "</span>" +
+          "<button class='btn-mini rule-run' data-rule-run='" + escapeHtml(rule.id) + "' " + (rule.enabled ? "" : "disabled title='先启用规则'") + ">▶ 运行</button>" +
         "</div>";
       item.querySelector(".rule-check").dataset.ruleId = rule.id;
       ruleToggles.appendChild(item);
@@ -439,6 +456,32 @@ async function loadRules() {
     ruleToggles.innerHTML = "<p class='muted'>规则加载异常：" + escapeHtml(err.message) + "</p>";
   }
 }
+
+// 「▶ 运行」：往 inbox 写一份测试文件，走完整链路，当场验证规则是否真在执行
+ruleToggles.addEventListener("click", async (event) => {
+  const btn = event.target.closest("[data-rule-run]");
+  if (!btn) return;
+  const id = btn.dataset.ruleRun;
+  btn.disabled = true;
+  const oldText = btn.textContent;
+  btn.textContent = "运行中";
+  try {
+    const res = await fetch(`/api/rules/${encodeURIComponent(id)}/run`, { method: "POST" });
+    const data = await res.json();
+    if (data.ok) {
+      btn.textContent = "已触发";
+      setTimeout(() => { loadRules(); refreshStats(); }, 1500);
+    } else {
+      btn.textContent = "失败";
+      alert("立即运行失败：" + (data.error || "未知错误"));
+    }
+  } catch (err) {
+    btn.textContent = "失败";
+    alert("网络异常：" + err.message);
+  } finally {
+    setTimeout(() => { btn.disabled = false; btn.textContent = oldText; }, 2500);
+  }
+});
 
 // 单条规则切换模型：即时保存到服务端覆盖层，失败回滚
 ruleToggles.addEventListener("change", async (event) => {

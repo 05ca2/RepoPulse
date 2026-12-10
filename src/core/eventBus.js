@@ -156,10 +156,43 @@ export function createEventBus(root) {
     return memory.slice(0, n).map(({ _patch, ...rest }) => rest);
   }
 
+  // 按规则统计今日执行：次数、成功/失败、最后执行时间
+  // 执行器在事件 payload.rule 里写了命中的规则 id
+  function ruleActivity() {
+    const today = todayKey(new Date());
+    const byId = new Map();
+    for (const evt of memory) {
+      if (evt.id) byId.set(evt.id, evt);
+    }
+    if (fs.existsSync(file)) {
+      try {
+        const text = fs.readFileSync(file, "utf8");
+        for (const line of text.split("\n")) {
+          if (!line.trim()) continue;
+          try {
+            const evt = JSON.parse(line);
+            if (evt.id) byId.set(evt.id, evt);
+          } catch {}
+        }
+      } catch {}
+    }
+    const result = {};
+    for (const evt of byId.values()) {
+      const ruleId = evt.payload?.rule;
+      if (!ruleId || !evt.ts || todayKey(new Date(evt.ts)) !== today) continue;
+      const entry = result[ruleId] || (result[ruleId] = { count: 0, done: 0, failed: 0, last: null });
+      entry.count += 1;
+      if (evt.status === "done") entry.done += 1;
+      if (evt.status === "failed") entry.failed += 1;
+      if (!entry.last || Date.parse(evt.ts) > Date.parse(entry.last)) entry.last = evt.ts;
+    }
+    return result;
+  }
+
   function subscribe(fn) {
     listeners.add(fn);
     return () => listeners.delete(fn);
   }
 
-  return { append, update, recent, stats, subscribe, file };
+  return { append, update, recent, stats, ruleActivity, subscribe, file };
 }

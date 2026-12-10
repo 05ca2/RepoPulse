@@ -204,6 +204,44 @@ router.get("/api/rules", (ctx) => {
   ctx.json(ctx.res, 200, { ok: true, rules: rules.list(), settings: rules.settings() });
 });
 
+// 每条规则的今日执行情况（次数/成功/失败/最后执行时间）
+router.get("/api/rules/activity", (ctx) => {
+  const user = requireLogin(ctx);
+  if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
+  ctx.json(ctx.res, 200, { ok: true, activity: bus.ruleActivity() });
+});
+
+// 立即运行一条规则：往 inbox 写一份测试文件，走完整「watcher → 规则 → 整理」链路
+router.post("/api/rules/:id/run", async (ctx) => {
+  const user = requireLogin(ctx);
+  if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }
+  if (user.frozen) { ctx.json(ctx.res, 403, { ok: false, error: "账户已冻结" }); return; }
+  const rule = rules.list().find((r) => r.id === ctx.params.id);
+  if (!rule) { ctx.json(ctx.res, 404, { ok: false, error: "规则不存在" }); return; }
+  if (!rule.enabled) { ctx.json(ctx.res, 400, { ok: false, error: "规则未启用，请先打开开关" }); return; }
+
+  // 选一个规则接受的文件类型（默认 .md）
+  const ext = (rule.match?.exts || []).find((e) => [".md", ".txt", ".csv"].includes(e)) || ".md";
+  const name = `__repopulse_test_${rule.id}_${Date.now()}${ext}`;
+  const filePath = path.join(ROOT, "inbox", name);
+  const content = [
+    `# 自动化规则运行测试 · ${rule.name}`,
+    "",
+    `这是一条由「立即运行」生成的测试文件，用于验证规则 ${rule.id} 的完整执行链路。`,
+    `生成时间：${new Date().toLocaleString("zh-CN")}`,
+    "",
+    "如果这条规则配置正确，它应该会自动匹配本文件并执行相应动作；结果会出现在实时事件流中。",
+    ""
+  ].join("\n");
+  try {
+    fs.writeFileSync(filePath, content, "utf8");
+  } catch (err) {
+    ctx.json(ctx.res, 500, { ok: false, error: `写入测试文件失败：${err.message}` });
+    return;
+  }
+  ctx.json(ctx.res, 200, { ok: true, file: `inbox/${name}`, message: "已生成测试文件，规则将自动执行；请在事件流查看结果" });
+});
+
 router.post("/api/rules/:id/toggle", async (ctx) => {
   const user = requireLogin(ctx);
   if (!user) { ctx.json(ctx.res, 401, { ok: false, error: "未登录" }); return; }

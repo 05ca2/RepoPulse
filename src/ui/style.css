@@ -249,6 +249,23 @@ body {
 .rule-model-select:focus { outline: none; border-color: var(--accent); }
 .rule-model-select:disabled { opacity: 0.55; cursor: default; }
 
+/* 规则今日执行状态 + 立即运行按钮 */
+.rule-foot-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 6px; margin-top: 6px;
+}
+.rule-activity { font-size: 10px; color: var(--muted); line-height: 1.3; }
+.rule-activity.ok { color: var(--ok); }
+.rule-activity.warn { color: var(--warn); }
+.rule-activity.idle { color: var(--muted); }
+.rule-run {
+  flex: 0 0 auto; font-size: 10px; padding: 2px 6px;
+  border: 1px solid var(--accent); color: var(--accent);
+  background: transparent; border-radius: 4px; cursor: pointer;
+}
+.rule-run:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.rule-run:disabled { opacity: 0.45; cursor: default; }
+
 /* 面板标题带右侧操作按钮 */
 h3.with-action {
   display: flex; align-items: center; justify-content: space-between;

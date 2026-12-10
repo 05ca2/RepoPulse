@@ -216,3 +216,12 @@ Phase 2：git/github/notion 事件源 watcher、notify 动作接真实邮件发�
 - **UI**：事件流里 `rule.ready` 渲染成绿色醒目卡片——「已就绪 · 规则名」+ 徽标（模型分析中/模型已分析/本地分析）+ 分析摘要 + 能力标签（触发/条件/动作）+ 脚注（使用模型、创建/启用/切换、时间）。WS 推送时原地刷新内容。
 - **实测坑**：kimi-k3.1-pro 是推理模型——不支持 temperature 参数（400 报错）；max_tokens 太小（300/500）会被 reasoning 吃光导致 content 为空；长 prompt 响应 35s+ 超时。修法：去掉 temperature、max_tokens 提到 600~1500、prompt 精简为关键字段、超时 45s + 后台异步不阻塞。organizer.js 的模型增强同步修了这些参数（之前也一直静默回退）。
 - 截图验证：事件流里出现绿色就绪卡片，摘要/能力标签/模型名齐全。
+
+## 本轮新增：规则执行状态可见 + 立即运行（2026-12-10 晚）
+
+- 用户反馈「无法确认当天自动化是否执行」——之前只有「已就绪」卡片，没有执行痕迹（因触发器是 inbox 新文件，没文件就一次不跑）。
+- **执行统计**：eventBus 加 `ruleActivity()`——按事件 payload.rule 分组统计今日执行次数/成功/失败/最后执行时间（内存+JSONL 归并，与 stats 同逻辑）；新 API `GET /api/rules/activity`。
+- **立即运行**：新 API `POST /api/rules/:id/run`——往 inbox 写 `__repopulse_test_<rule>_<ts>.<ext>` 测试文件（ext 取规则 exts 里的 .md/.txt/.csv），watcher 自然触发，走完整「watcher→规则→整理」链路；UI 规则卡片的「▶ 运行」按钮。
+- **UI**：规则列表每条新增第三行——绿色「今日 N 次 · 成功 N 失败 N · 最后 HH:MM:SS」/ 灰色「今日未执行」+「▶ 运行」按钮。
+- 实测：初始 {} → 点运行生成测试文件 → 5 秒后 tidy-inbox 统计变成 `{count:1,done:1,failed:0,last:...}` → 事件流 `file.created → 已整理` + 产出 md 到 data/organized/。截图 data/shot-rule-activity.png。
+- 清理：测试文件/产出移入 trash（safe-delete 守卫拦截直接 unlink，用 mv）；events.jsonl 过滤掉测试事件；重启服务清内存。
